@@ -13,6 +13,7 @@ const getSttWebSocketUrl = () => {
 const VoiceInputButton = ({ 
   value = '', 
   onChange, 
+  onListeningChange, // <--- جدید
   size = 'sm', 
   className = '' 
 }) => {
@@ -73,6 +74,7 @@ const VoiceInputButton = ({
 
     if (isMountedRef.current) {
       setStatus('idle');
+      onListeningChange?.(false); // <--- جدید
     }
   };
 
@@ -214,6 +216,7 @@ const VoiceInputButton = ({
         processor.connect(audioContext.destination);
 
         setStatus('listening');
+        onListeningChange?.(true); // <--- جدید
       };
 
       ws.onmessage = (event) => {

@@ -259,6 +259,7 @@ const WorkerMap = ({
   const [isHistoryCleared, setIsHistoryCleared] = useState(false);
   const [isSatelliteEnabled, setIsSatelliteEnabled] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [isFollowingMarker, setIsFollowingMarker] = useState(true);
 
   const selectedWorker = useMemo(() => {
@@ -644,6 +645,7 @@ const WorkerMap = ({
 
   useEffect(() => {
     if (!isPlaying) return;
+    const intervalMs = Math.max(20, Math.round(150 / playbackSpeed));
     const interval = setInterval(() => {
       setHistoryIndex((prev) => {
         if (prev >= maxIndex) {
@@ -652,9 +654,9 @@ const WorkerMap = ({
         }
         return prev + 1;
       });
-    }, 150);
+    }, intervalMs);
     return () => clearInterval(interval);
-  }, [isPlaying, maxIndex]);
+  }, [isPlaying, maxIndex, playbackSpeed]);
 
   useEffect(() => {
     const map = mapInstanceRef.current;
@@ -1026,13 +1028,13 @@ const WorkerMap = ({
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] sm:text-xs font-bold ${currentItem.meta.bgClass}`}
                 >
                   <span>{currentItem.meta.icon}</span>
-                  <span>{currentItem.meta.label}</span>
-                  <span className="opacity-60">|</span>
                   <span className="font-mono text-[10px] sm:text-[11px]" dir="ltr">
                     {currentHasRange
                       ? `${formatClockOnly(currentItem.timestamp)} → ${formatClockOnly(currentItem.end_timestamp)}`
                       : formatHistoryTime(currentItem.timestamp)}
                   </span>
+                  <span className="opacity-60">|</span>
+                  <span>{currentItem.meta.label}</span>
                   {currentDurationText && (
                     <span className="text-[10px] px-1.5 py-0.2 rounded bg-black/30">
                       {currentDurationText}
@@ -1043,43 +1045,77 @@ const WorkerMap = ({
                 {issueIndices.length > 0 && (
                   <div className="flex items-center gap-1 text-[10px] sm:text-[11px]">
                     <button
-                      onClick={() => jumpToIssue('prev')}
+                      onClick={() => jumpToIssue('next')}
                       className="px-2 py-1 rounded-md bg-gray-800 hover:bg-gray-700 text-amber-300 border border-gray-700 font-bold transition-colors"
-                      title="رخداد قبلی"
+                      title="رخداد بعدی"
                     >
-                      ◀ قبلی
+                      ▶ بعدی
                     </button>
                     <span className="px-2 py-1 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-300 font-bold">
                       {issueIndices.length} رخداد
                     </span>
                     <button
-                      onClick={() => jumpToIssue('next')}
+                      onClick={() => jumpToIssue('prev')}
                       className="px-2 py-1 rounded-md bg-gray-800 hover:bg-gray-700 text-amber-300 border border-gray-700 font-bold transition-colors"
-                      title="رخداد بعدی"
+                      title="رخداد قبلی"
                     >
-                      بعدی ▶
+                      قبلی ◀
                     </button>
                   </div>
                 )}
               </div>
 
-              <div className="flex justify-between items-center text-[11px] sm:text-xs text-gray-300 leading-none">
-                <span className="flex items-center gap-2">
+              <div className="flex flex-wrap justify-between items-center gap-2 text-[11px] sm:text-xs text-gray-300 leading-none">
+                <div className="flex items-center gap-2">
                   <button
                     onClick={() => setIsPlaying(!isPlaying)}
-                    className={`w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-full text-white transition-colors ${
+                    className={`w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-full text-white transition-colors shrink-0 ${
                       isPlaying ? 'bg-amber-500 hover:bg-amber-600' : 'bg-blue-600 hover:bg-blue-700'
                     }`}
                   >
                     {isPlaying ? '⏸' : '▶'}
                   </button>
-                  <span>
+
+                  {/* انتخاب ضریب سرعت پخش */}
+                  <div
+                    className="flex items-center bg-gray-800/90 border border-gray-700 rounded-lg p-0.5 font-mono text-[10px] sm:text-[11px]"
+                    dir="ltr"
+                  >
+                    {[
+                      { val: 0.5, label: '0.5x' },
+                      { val: 1, label: '1x' },
+                      { val: 1.5, label: '1.5x' },
+                      { val: 2, label: '2x' },
+                      { val: 4, label: '4x' },
+                    ].map(({ val, label }) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setPlaybackSpeed(val)}
+                        className={`px-1.5 py-0.5 rounded-md font-bold transition-colors ${
+                          playbackSpeed === val
+                            ? 'bg-blue-600 text-white'
+                            : 'text-gray-400 hover:text-gray-200'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <span className="hidden md:inline">
                     مسافت: <b className="text-emerald-400">{Math.round(currentDistanceMeters)}</b> / {Math.round(totalDistanceMeters)} m
                   </span>
+                </div>
+
+                <span className="md:hidden">
+                  مسافت: <b className="text-emerald-400">{Math.round(currentDistanceMeters)}</b> / {Math.round(totalDistanceMeters)} m
                 </span>
+
                 <span className="hidden sm:inline font-mono text-[11px] text-gray-300">
                   {formatHistoryTime(currentItem.timestamp)}
                 </span>
+
                 <span>
                   قدم‌ها: <b className="text-amber-400">{Math.round(currentDistanceMeters / 0.75)}</b>
                 </span>

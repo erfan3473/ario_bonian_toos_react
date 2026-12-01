@@ -26,7 +26,7 @@ import {
   setIsSyncing,
 } from '../../features/chat/chatSlice';
 import { markModelNotificationsRead } from '../../features/notifications/notificationSlice';
-
+import VoiceInputButton from '../common/VoiceInputButton'; // مسیر دقیق فایل خودتان را قرار دهید
 const getWsBaseUrl = () => {
   const apiBase = axiosInstance?.defaults?.baseURL || '';
   if (apiBase.startsWith('http://') || apiBase.startsWith('https://')) {
@@ -208,7 +208,7 @@ const ChatWindow = ({ chatId, onBack }) => {
     outboxByChat,
   } = useSelector((state) => state.chat);
   const { userInfo } = useSelector((state) => state.userLogin);
-
+  const [isSttListening, setIsSttListening] = useState(false);
   const myId = userInfo?.id ?? userInfo?.user?.id;
   const myName =
     `${userInfo?.first_name || ''} ${userInfo?.last_name || ''}`.trim() ||
@@ -1927,7 +1927,7 @@ const ChatWindow = ({ chatId, onBack }) => {
                 dir="auto"
                 rows="1"
                 className="flex-grow bg-transparent text-gray-100 px-2 py-2.5 focus:outline-none resize-none max-h-32 overflow-y-auto leading-relaxed text-sm [&::-webkit-scrollbar]:hidden"
-                placeholder="پیام خود را بنویسید..."
+                placeholder={isSttListening ? 'در حال گوش دادن و تبدیل به متن...' : 'پیام خود را بنویسید...'}
                 value={inputText}
                 onChange={(e) => {
                   setInputText(e.target.value);
@@ -1944,11 +1944,34 @@ const ChatWindow = ({ chatId, onBack }) => {
                 }}
               />
 
+              {/* دکمه تبدیل صدا به متن (Speech-to-Text) */}
+              <div className="mb-0.5 shrink-0">
+                <VoiceInputButton
+                  value={inputText}
+                  size="md"
+                  onListeningChange={(active) => setIsSttListening(active)}
+                  onChange={(newText) => {
+                    setInputText(newText);
+                    notifyTyping();
+                    if (textareaRef.current) {
+                      textareaRef.current.style.height = 'auto';
+                      textareaRef.current.style.height =
+                        Math.min(textareaRef.current.scrollHeight, 120) + 'px';
+                    }
+                  }}
+                />
+              </div>
+
+              {/* دکمه ارسال متن یا ضبط پیام صوتی (ویس) */}
               {inputText.trim() ? (
                 <button
                   type="submit"
+                  disabled={isSttListening}
+                  title={isSttListening ? 'ابتدا تبدیل صدا به متن را متوقف کنید' : 'ارسال پیام'}
                   className={`p-2.5 rounded-xl transition shrink-0 ${
-                    editingMsg
+                    isSttListening
+                      ? 'bg-gray-700 text-gray-400 cursor-not-allowed'
+                      : editingMsg
                       ? 'bg-amber-500 text-gray-900 hover:bg-amber-400'
                       : 'bg-blue-600 text-white hover:bg-blue-500'
                   }`}
@@ -1960,14 +1983,16 @@ const ChatWindow = ({ chatId, onBack }) => {
                   ></i>
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={startVoiceRecording}
-                  title="ضبط پیام صوتی"
-                  className="p-2.5 rounded-xl text-gray-400 hover:text-red-400 hover:bg-gray-800 transition shrink-0"
-                >
-                  <i className="fas fa-microphone text-lg"></i>
-                </button>
+                !isSttListening && (
+                  <button
+                    type="button"
+                    onClick={startVoiceRecording}
+                    title="ضبط پیام صوتی (ویس)"
+                    className="p-2.5 rounded-xl text-gray-400 hover:text-red-400 hover:bg-gray-800 transition shrink-0"
+                  >
+                    <i className="fas fa-microphone text-lg"></i>
+                  </button>
+                )
               )}
             </form>
           )}
