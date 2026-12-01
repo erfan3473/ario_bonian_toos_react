@@ -3,6 +3,8 @@ import { useSelector } from 'react-redux';
 import toast from 'react-hot-toast';
 import axiosInstance from '../../api/axiosInstance';
 import VoiceInputButton from '../common/VoiceInputButton';
+import TaskDraftCard from './TaskDraftCard';
+
 const FOLDER_COLORS = [
   '#3B82F6',
   '#10B981',
@@ -25,7 +27,7 @@ const TIME_GROUP_ORDER = [
 
 const QUICK_PROMPTS = [
   { title: 'کارتابل من', prompt: 'چه کارهایی در انتظار تایید من هستند؟' },
-  { title: 'روتین‌های امروز', prompt: 'روتین‌های امروز من چیه؟' },
+  { title: 'ساخت مأموریت جدید', prompt: 'می‌خوام یک مأموریت جدید ثبت کنم؛ قالب‌های آماده و افراد مجاز رو بررسی کن' },
   { title: 'تحلیل کلان ماه گذشته', prompt: 'لیست حضور افراد و تخلفات ژئوفنس ماه گذشته را تحلیل کن' },
   { title: 'آمار اضافه‌کاری', prompt: 'پرکارترین افراد ماه گذشته با بیشترین اضافه‌کاری چه کسانی بودند؟' },
 ];
@@ -45,6 +47,13 @@ const AgentChat = () => {
     total_cost: 0,
   });
   const [sessionsLoading, setSessionsLoading] = useState(false);
+
+  const [taskDraftOptions, setTaskDraftOptions] = useState({
+    users: [],
+    projects: [],
+    task_types: [],
+    templates: [],
+  });
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFolderFilter, setSelectedFolderFilter] = useState('all');
@@ -77,15 +86,19 @@ const AgentChat = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [loadingText, setLoadingText] = useState('در حال اتصال به سرور...');
   const [isRecording, setIsRecording] = useState(false);
+  const [autoPolishVoice, setAutoPolishVoice] = useState(true);
+  const [isPolishingVoice, setIsPolishingVoice] = useState(false);
   const [connected, setConnected] = useState(false);
 
-  const recognitionRef = useRef(null);
   const messagesEndRef = useRef(null);
   const socketRef = useRef(null);
   const pingIntervalRef = useRef(null);
   const reconnectRef = useRef({ attempts: 0, timeoutId: null });
   const activeSessionIdRef = useRef(sessionId);
   const filtersRef = useRef({ searchQuery, selectedFolderFilter, selectedTagFilter });
+  const prevRecordingRef = useRef(false);
+  const inputRef = useRef(input);
+  const skipNextAutoPolishRef = useRef(false);
 
   useEffect(() => {
     activeSessionIdRef.current = sessionId;
@@ -95,6 +108,10 @@ const AgentChat = () => {
     filtersRef.current = { searchQuery, selectedFolderFilter, selectedTagFilter };
   }, [searchQuery, selectedFolderFilter, selectedTagFilter]);
 
+  useEffect(() => {
+    inputRef.current = input;
+  }, [input]);
+
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -102,6 +119,65 @@ const AgentChat = () => {
   useEffect(() => {
     scrollToBottom();
   }, [messages, isLoading]);
+
+  const fetchTaskDraftOptions = useCallback(async () => {
+    if (!userInfo) return;
+    try {
+      const { data } = await axiosInstance.get('/ai-agent/task-draft-options/');
+      setTaskDraftOptions({
+        users: data.users || [],
+        projects: data.projects || [],
+        task_types: data.task_types || [],
+        templates: data.templates || [],
+      });
+    } catch (err) {
+      console.error('Error fetching task draft options:', err);
+    }
+  }, [userInfo]);
+
+  useEffect(() => {
+    fetchTaskDraftOptions();
+  }, [fetchTaskDraftOptions]);
+
+  const polishCurrentInput = useCallback(
+    async (textOverride = null) => {
+      const raw = (textOverride !== null ? textOverride : inputRef.current).trim();
+      if (!raw || isPolishingVoice) return;
+      setIsPolishingVoice(true);
+      try {
+        const { data } = await axiosInstance.post('/ai-agent/polish-voice/', {
+          text: raw,
+          session_id: activeSessionIdRef.current,
+        });
+        if (data?.corrected_text) {
+          setInput(data.corrected_text);
+          if (data.changed) {
+            toast.success('متن بر اساس بافتار مکالمه اصلاح شد', { duration: 1800 });
+          }
+        }
+      } catch {
+        toast.error('خطا در اصلاح هوشمند متن');
+      } finally {
+        setIsPolishingVoice(false);
+      }
+    },
+    [isPolishingVoice]
+  );
+
+  useEffect(() => {
+    const wasRecording = prevRecordingRef.current;
+    prevRecordingRef.current = isRecording;
+
+    if (wasRecording && !isRecording) {
+      if (skipNextAutoPolishRef.current) {
+        skipNextAutoPolishRef.current = false;
+        return;
+      }
+      if (autoPolishVoice && inputRef.current.trim().length >= 3) {
+        polishCurrentInput(inputRef.current);
+      }
+    }
+  }, [isRecording, autoPolishVoice, polishCurrentInput]);
 
   const fetchSessions = useCallback(
     async (qVal, folderVal, tagVal) => {
@@ -187,6 +263,12 @@ const AgentChat = () => {
     });
   }, []);
 
+  const handleMessagePayloadUpdated = useCallback((targetMsgId, nextPayload) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === targetMsgId ? { ...m, ui_payload: nextPayload } : m))
+    );
+  }, []);
+
   useEffect(() => {
     let alive = true;
 
@@ -239,6 +321,7 @@ const AgentChat = () => {
                   id: data.message_id || Date.now(),
                   sender: 'ai',
                   text: data.reply,
+                  ui_payload: data.ui_payload || null,
                   debugData: data.debug_data,
                 },
               ]);
@@ -492,46 +575,12 @@ const AgentChat = () => {
     }
   };
 
-  const toggleRecording = () => {
-    if (isRecording) {
-      if (recognitionRef.current) recognitionRef.current.stop();
-      setIsRecording(false);
-      return;
-    }
-
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      toast.error('مرورگر شما از قابلیت فرمان صوتی پشتیبانی نمی‌کند.');
-      return;
-    }
-
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'fa-IR';
-    recognition.interimResults = true;
-    recognition.continuous = false;
-
-    recognition.onstart = () => {
-      setIsRecording(true);
-      setInput('');
-    };
-    recognition.onresult = (event) => {
-      const currentTranscript = Array.from(event.results)
-        .map((result) => result[0].transcript)
-        .join('');
-      setInput(currentTranscript);
-    };
-    recognition.onerror = () => setIsRecording(false);
-    recognition.onend = () => setIsRecording(false);
-
-    recognitionRef.current = recognition;
-    recognition.start();
-  };
-
   const sendMessage = (customText = null) => {
     const textToSend = (customText !== null ? customText : input).trim();
-    if (!textToSend || !connected || isLoading) return;
+    if (!textToSend || !connected || isLoading || isPolishingVoice) return;
 
     if (isRecording) {
+      skipNextAutoPolishRef.current = true;
       window.dispatchEvent(new CustomEvent('custom-voice-mic-start', { detail: 'agent-chat-send' }));
       setIsRecording(false);
     }
@@ -1317,7 +1366,7 @@ const AgentChat = () => {
                 </div>
                 <h3 className="text-lg sm:text-xl font-bold mb-1.5">دستیار هوشمند سازمانی آریو بنیان توس</h3>
                 <p className={`text-xs sm:text-sm max-w-md mb-8 ${isDark ? 'text-gray-400' : 'text-slate-500'}`}>
-                  پوشه‌های دلخواه بسازید، روی هر گفتگو برچسب آزاد بگذارید و همه گفتگوهای قبلی را با کامل‌ترین لاگ مصرف توکن و مسیریابی ببینید.
+                  پوشه‌های دلخواه بسازید، با ویس یا متن مأموریت ساده و چندمرحله‌ای تعریف کنید و همه گفتگوها را با کامل‌ترین لاگ مصرف توکن ببینید.
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-2xl">
@@ -1343,17 +1392,29 @@ const AgentChat = () => {
             ) : (
               messages.map((msg, index) => (
                 <div key={msg.id || index} className={`flex flex-col ${msg.sender === 'user' ? 'items-start' : 'items-end'}`}>
-                  <div
-                    className={`relative max-w-[90%] sm:max-w-[80%] p-4 text-sm whitespace-pre-wrap leading-relaxed shadow-sm ${
-                      msg.sender === 'user'
-                        ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-2xl rounded-tr-sm'
-                        : isDark
-                          ? 'bg-gray-900 text-gray-200 border border-gray-800 rounded-2xl rounded-tl-sm'
-                          : 'bg-white text-slate-800 border border-slate-200/80 rounded-2xl rounded-tl-sm'
-                    }`}
-                  >
-                    {msg.text}
-                  </div>
+                  {msg.text && (
+                    <div
+                      className={`relative max-w-[90%] sm:max-w-[80%] p-4 text-sm whitespace-pre-wrap leading-relaxed shadow-sm ${
+                        msg.sender === 'user'
+                          ? 'bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-2xl rounded-tr-sm'
+                          : isDark
+                            ? 'bg-gray-900 text-gray-200 border border-gray-800 rounded-2xl rounded-tl-sm'
+                            : 'bg-white text-slate-800 border border-slate-200/80 rounded-2xl rounded-tl-sm'
+                      }`}
+                    >
+                      {msg.text}
+                    </div>
+                  )}
+
+                  {msg.sender === 'ai' && msg.ui_payload?.type === 'task_draft' && (
+                    <TaskDraftCard
+                      messageId={msg.id}
+                      uiPayload={msg.ui_payload}
+                      options={taskDraftOptions}
+                      isDark={isDark}
+                      onPayloadUpdated={handleMessagePayloadUpdated}
+                    />
+                  )}
 
                   {msg.sender === 'ai' && msg.debugData && (msg.debugData.route_info || msg.debugData.token_usage) && (
                     <details className="mt-1 w-full max-w-[90%] sm:max-w-[80%] cursor-pointer group">
@@ -1502,43 +1563,72 @@ const AgentChat = () => {
             isDark ? 'bg-gray-900/95 border-gray-800' : 'bg-white border-slate-200'
           }`}
         >
-          <div className="max-w-3xl mx-auto">
+          <div className="max-w-3xl mx-auto space-y-2">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <label className="inline-flex items-center gap-1.5 text-[11px] opacity-80 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={autoPolishVoice}
+                  onChange={(e) => setAutoPolishVoice(e.target.checked)}
+                  className="rounded accent-indigo-600"
+                />
+                <span>اصلاح هوشمند خودکار متن ویس بر اساس تاریخچه</span>
+              </label>
+
+              {input.trim().length > 0 && !isRecording && (
+                <button
+                  type="button"
+                  disabled={isPolishingVoice || isLoading}
+                  onClick={() => polishCurrentInput()}
+                  className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer disabled:opacity-50 ${
+                    isDark
+                      ? 'bg-indigo-950/60 border-indigo-700/60 text-indigo-300 hover:bg-indigo-900/60'
+                      : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
+                  }`}
+                >
+                  <span>✨</span>
+                  <span>{isPolishingVoice ? 'در حال اصلاح...' : 'اصلاح متن با AI'}</span>
+                </button>
+              )}
+            </div>
+
             <div
               className={`flex items-end gap-2 p-2 rounded-2xl border transition-all duration-300 ${
                 isRecording
                   ? isDark
-                    ? 'bg-red-900/20 border-red-800 shadow-inner'
-                    : 'bg-red-50 border-red-200 shadow-inner'
+                    ? 'bg-rose-950/20 border-rose-700/70 shadow-inner'
+                    : 'bg-rose-50 border-rose-300 shadow-inner'
                   : isDark
                     ? 'bg-gray-800 border-gray-700 focus-within:border-blue-500'
                     : 'bg-slate-50 border-slate-200 focus-within:border-blue-400 focus-within:bg-white focus-within:shadow-md'
               }`}
             >
-              <button
-                onClick={toggleRecording}
-                type="button"
-                className={`relative p-2.5 sm:p-3 rounded-xl transition-all duration-300 flex items-center justify-center cursor-pointer ${
-                  isRecording
-                    ? 'bg-red-500 text-white shadow-lg scale-105'
-                    : isDark
-                      ? 'bg-gray-700 text-gray-300 hover:bg-gray-600 hover:text-blue-400 border border-gray-600'
-                      : 'bg-white text-slate-500 hover:bg-slate-100 border border-slate-200'
-                }`}
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
-                </svg>
-              </button>
+              <div className="mb-1">
+                <VoiceInputButton
+                  value={input}
+                  onChange={setInput}
+                  onListeningChange={setIsRecording}
+                  size="md"
+                />
+              </div>
 
               <textarea
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyPress}
-                placeholder={!connected ? 'در حال اتصال به سوکت...' : isRecording ? 'در حال شنیدن...' : 'درخواست خود را بنویسید...'}
-                disabled={!connected}
+                placeholder={
+                  !connected
+                    ? 'در حال اتصال به سوکت...'
+                    : isPolishingVoice
+                      ? 'در حال ویرایش هوشمند متن ویس...'
+                      : isRecording
+                        ? 'در حال شنیدن...'
+                        : 'درخواست خود را بنویسید یا با میکروفون بگویید...'
+                }
+                disabled={!connected || isPolishingVoice}
                 className={`flex-1 max-h-36 min-h-[44px] bg-transparent border-none resize-none px-2 py-2.5 text-sm focus:ring-0 leading-relaxed ${
                   isRecording
-                    ? 'text-red-500'
+                    ? 'text-rose-500'
                     : isDark
                       ? 'text-gray-100 placeholder-gray-500'
                       : 'text-slate-800 placeholder-slate-400'
@@ -1549,9 +1639,9 @@ const AgentChat = () => {
 
               <button
                 onClick={() => sendMessage()}
-                disabled={isLoading || !input.trim() || !connected}
+                disabled={isLoading || isPolishingVoice || !input.trim() || !connected}
                 className={`p-2.5 sm:p-3 rounded-xl transition-all duration-300 flex items-center justify-center ${
-                  !input.trim() || isLoading || !connected
+                  !input.trim() || isLoading || isPolishingVoice || !connected
                     ? isDark
                       ? 'bg-gray-800 text-gray-600 cursor-not-allowed'
                       : 'bg-slate-100 text-slate-300 cursor-not-allowed'
