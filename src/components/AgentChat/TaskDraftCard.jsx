@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import moment from 'moment-jalaali';
 import toast from 'react-hot-toast';
 import axiosInstance from '../../api/axiosInstance';
+import JalaliDatePicker from '../common/JalaliDatePicker';
 
 const URGENCY_OPTIONS = [
   { value: 'LOW', label: 'کم', color: 'text-slate-400 border-slate-500/40 bg-slate-500/10' },
@@ -10,18 +12,33 @@ const URGENCY_OPTIONS = [
   { value: 'CRITICAL', label: 'بحرانی', color: 'text-rose-400 border-rose-500/40 bg-rose-500/10' },
 ];
 
-const toDatetimeLocal = (isoStr) => {
+const extractDatePart = (isoStr) => {
   if (!isoStr) return '';
   const d = new Date(isoStr);
   if (Number.isNaN(d.getTime())) return '';
   const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
-const fromDatetimeLocal = (localStr) => {
-  if (!localStr) return '';
-  const d = new Date(localStr);
+const extractTimePart = (isoStr) => {
+  if (!isoStr) return '18:00';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '18:00';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const combineDateAndTime = (dateStr, timeStr = '18:00') => {
+  if (!dateStr) return '';
+  const safeTime = timeStr && /^\d{2}:\d{2}$/.test(timeStr) ? timeStr : '18:00';
+  const d = new Date(`${dateStr}T${safeTime}:00`);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+};
+
+const formatJalaliDate = (dateStr) => {
+  if (!dateStr) return '';
+  const m = moment(dateStr, 'YYYY-MM-DD', true);
+  return m.isValid() ? m.format('jYYYY/jMM/jDD') : dateStr;
 };
 
 const TaskDraftCard = ({ messageId, uiPayload, options, isDark, onPayloadUpdated }) => {
@@ -246,6 +263,9 @@ const TaskDraftCard = ({ messageId, uiPayload, options, isDark, onPayloadUpdated
     toast('پیش‌نویس لغو شد.');
   };
 
+  const mainDatePart = extractDatePart(draft.deadline);
+  const mainTimePart = extractTimePart(draft.deadline);
+
   return (
     <div
       className={`mt-2 w-full max-w-[95%] sm:max-w-[85%] rounded-2xl border overflow-hidden shadow-md text-right ${
@@ -305,7 +325,7 @@ const TaskDraftCard = ({ messageId, uiPayload, options, isDark, onPayloadUpdated
             <div className="font-bold">⚠️ هشدار مرخصی افراد انتخاب‌شده:</div>
             {activeLeaveWarnings.map((w, i) => (
               <div key={i}>
-                • {w.employee_name}: {w.leave_type || 'مرخصی'} ({w.status_display} تا {w.end_date})
+                • {w.employee_name}: {w.leave_type || 'مرخصی'} ({w.status_display} تا {formatJalaliDate(w.end_date)})
               </div>
             ))}
           </div>
@@ -387,17 +407,55 @@ const TaskDraftCard = ({ messageId, uiPayload, options, isDark, onPayloadUpdated
           </div>
 
           <div>
-            <label className="block text-[10px] opacity-70 mb-1">مهلت نهایی</label>
-            <input
-              type="datetime-local"
-              disabled={isLocked}
-              value={toDatetimeLocal(draft.deadline)}
-              onChange={(e) => setDraft((p) => ({ ...p, deadline: fromDatetimeLocal(e.target.value) }))}
-              className={`w-full px-2.5 py-1.5 rounded-xl border text-xs focus:outline-none disabled:opacity-70 ${
-                isDark ? 'bg-gray-950 border-gray-700 text-white' : 'bg-slate-50 border-slate-200'
-              }`}
-              dir="ltr"
-            />
+            <label className="block text-[10px] opacity-70 mb-1">مهلت نهایی (شمسی)</label>
+            <div className="flex items-center gap-1.5">
+              <div
+                className={`flex-1 px-2.5 py-1.5 rounded-xl border ${
+                  isDark ? 'bg-gray-950 border-gray-700 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'
+                }`}
+              >
+                <JalaliDatePicker
+                  name="deadline"
+                  disabled={isLocked}
+                  value={mainDatePart}
+                  placeholder="انتخاب تاریخ"
+                  onChange={(e) =>
+                    setDraft((p) => ({
+                      ...p,
+                      deadline: combineDateAndTime(e.target.value, mainTimePart),
+                    }))
+                  }
+                  inputClassName="w-full bg-transparent border-none p-0 pl-4 text-xs focus:ring-0 focus:outline-none cursor-pointer"
+                />
+              </div>
+
+              <input
+                type="time"
+                disabled={isLocked || !mainDatePart}
+                value={mainDatePart ? mainTimePart : ''}
+                onChange={(e) =>
+                  setDraft((p) => ({
+                    ...p,
+                    deadline: combineDateAndTime(mainDatePart, e.target.value),
+                  }))
+                }
+                className={`w-24 px-2 py-1.5 rounded-xl border text-xs focus:outline-none disabled:opacity-50 ${
+                  isDark ? 'bg-gray-950 border-gray-700 text-white' : 'bg-slate-50 border-slate-200'
+                }`}
+                dir="ltr"
+              />
+
+              {!isLocked && mainDatePart && (
+                <button
+                  type="button"
+                  onClick={() => setDraft((p) => ({ ...p, deadline: '' }))}
+                  title="حذف مهلت"
+                  className="px-1.5 py-1 text-xs text-red-400 hover:text-red-300 cursor-pointer"
+                >
+                  ×
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="sm:col-span-2">
@@ -430,6 +488,9 @@ const TaskDraftCard = ({ messageId, uiPayload, options, isDark, onPayloadUpdated
 
           {draft.workflow_stages.map((st, idx) => {
             const isOpen = expandedStage === idx;
+            const stageDatePart = extractDatePart(st.deadline);
+            const stageTimePart = extractTimePart(st.deadline);
+
             return (
               <div
                 key={idx}
@@ -481,16 +542,53 @@ const TaskDraftCard = ({ messageId, uiPayload, options, isDark, onPayloadUpdated
                           isDark ? 'bg-gray-900 border-gray-700 text-white' : 'bg-white border-slate-200'
                         }`}
                       />
-                      <input
-                        type="datetime-local"
-                        disabled={isLocked}
-                        value={toDatetimeLocal(st.deadline)}
-                        onChange={(e) => updateStage(idx, { deadline: fromDatetimeLocal(e.target.value) })}
-                        className={`px-2.5 py-1.5 rounded-lg border text-xs focus:outline-none ${
-                          isDark ? 'bg-gray-900 border-gray-700 text-white' : 'bg-white border-slate-200'
-                        }`}
-                        dir="ltr"
-                      />
+
+                      <div className="flex items-center gap-1.5">
+                        <div
+                          className={`flex-1 px-2.5 py-1.5 rounded-lg border ${
+                            isDark ? 'bg-gray-900 border-gray-700 text-white' : 'bg-white border-slate-200 text-slate-800'
+                          }`}
+                        >
+                          <JalaliDatePicker
+                            name={`stage_deadline_${idx}`}
+                            disabled={isLocked}
+                            value={stageDatePart}
+                            placeholder="مهلت مرحله"
+                            onChange={(e) =>
+                              updateStage(idx, {
+                                deadline: combineDateAndTime(e.target.value, stageTimePart),
+                              })
+                            }
+                            inputClassName="w-full bg-transparent border-none p-0 pl-4 text-xs focus:ring-0 focus:outline-none cursor-pointer"
+                          />
+                        </div>
+
+                        <input
+                          type="time"
+                          disabled={isLocked || !stageDatePart}
+                          value={stageDatePart ? stageTimePart : ''}
+                          onChange={(e) =>
+                            updateStage(idx, {
+                              deadline: combineDateAndTime(stageDatePart, e.target.value),
+                            })
+                          }
+                          className={`w-22 px-1.5 py-1.5 rounded-lg border text-xs focus:outline-none disabled:opacity-50 ${
+                            isDark ? 'bg-gray-900 border-gray-700 text-white' : 'bg-white border-slate-200'
+                          }`}
+                          dir="ltr"
+                        />
+
+                        {!isLocked && stageDatePart && (
+                          <button
+                            type="button"
+                            onClick={() => updateStage(idx, { deadline: '' })}
+                            title="حذف مهلت مرحله"
+                            className="px-1 text-xs text-red-400 hover:text-red-300 cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     <textarea
