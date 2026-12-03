@@ -1,74 +1,120 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useSearchParams } from 'react-router-dom';
-import { FaCog, FaSync } from 'react-icons/fa';
+import { useSearchParams, Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import {
+  FaCog,
+  FaSyncAlt,
+  FaUserTie,
+  FaSitemap,
+  FaStar,
+  FaUmbrellaBeach,
+  FaBell,
+  FaExclamationTriangle,
+  FaInfoCircle,
+} from 'react-icons/fa';
 
-import { fetchDropdowns } from '../../features/admin/dropdownsSlice';
+import { fetchDropdowns, resetDropdownUpdateStatus } from '../../features/admin/dropdownsSlice';
 import { fetchProjects } from '../../features/projects/projectSlice';
 
 import EmploymentTypesSettings from '../../components/admin/settings/EmploymentTypesSettings';
 import PositionsSettings from '../../components/admin/settings/PositionsSettings';
 import SkillLevelsSettings from '../../components/admin/settings/SkillLevelsSettings';
 import LeaveTypesSettings from '../../components/admin/settings/LeaveTypesSettings';
-import ReminderSettings from '../../components/admin/settings/ReminderSettings'; 
+import ReminderSettings from '../../components/admin/settings/ReminderSettings';
+
+const formatPersianDigits = (value) => {
+  if (value === null || value === undefined || value === '') return '';
+  return String(value).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[digit]);
+};
+
+const TABS_CONFIG = [
+  { id: 'employment-types', label: 'انواع حقوق و استخدام', icon: <FaUserTie /> },
+  { id: 'positions', label: 'سمت‌ها و چارت سازمانی', icon: <FaSitemap /> },
+  { id: 'skill-levels', label: 'سطوح مهارت فنی', icon: <FaStar /> },
+  { id: 'leave-types', label: 'انواع مرخصی', icon: <FaUmbrellaBeach /> },
+  { id: 'reminders', label: 'قوانین یادآوری پیامکی', icon: <FaBell /> },
+];
 
 const SettingsScreen = () => {
   const dispatch = useDispatch();
-  
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = searchParams.get('tab') || 'employment-types';
-  
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const rawTab = searchParams.get('tab');
+  const activeTab = TABS_CONFIG.some((t) => t.id === rawTab) ? rawTab : 'employment-types';
+
   const handleTabChange = (tabId) => {
+    dispatch(resetDropdownUpdateStatus());
     setSearchParams({ tab: tabId });
   };
 
-  const mode = useSelector((state) => state.theme?.mode || "dark");
-  const isDark = mode === "dark";
+  const mode = useSelector((state) => state.theme?.mode || 'dark');
+  const isDark = mode === 'dark';
 
-  const { loading: dropdownsLoading, error: dropdownsError } = useSelector(
-    (state) => state.admin.dropdowns || {}
-  );
-  const projectsLoading = useSelector((state) => state.projects?.loading);
-
-  const tabs = [
-    { id: 'employment-types', label: 'انواع حقوق و پرداخت', icon: '👔' },
-    { id: 'positions', label: 'سمت‌های سازمانی', icon: '🎯' },
-    { id: 'skill-levels', label: 'سطوح مهارت', icon: '⭐' },
-    { id: 'leave-types', label: 'انواع مرخصی', icon: '🏖️' },
-    { id: 'reminders', label: 'یادآوری پیامک', icon: '🔔' },
-  ];
+  const {
+    positions = [],
+    skillLevels = [],
+    employmentTypes = [],
+    leaveTypes = [],
+    loading: dropdownsLoading,
+    error: dropdownsError,
+  } = useSelector((state) => state.admin.dropdowns || {});
 
   useEffect(() => {
     dispatch(fetchDropdowns());
     dispatch(fetchProjects());
   }, [dispatch]);
 
-  const isLoading = dropdownsLoading || projectsLoading;
+  const handleRefreshAll = async () => {
+    setIsRefreshing(true);
+    dispatch(resetDropdownUpdateStatus());
+    try {
+      await Promise.all([dispatch(fetchDropdowns()).unwrap(), dispatch(fetchProjects())]);
+      toast.success('اطلاعات پایه و تنظیمات سامانه به‌روزرسانی شد.', {
+        id: 'settings-refresh-success',
+        duration: 3000,
+      });
+    } catch (err) {
+      toast.error(typeof err === 'string' ? err : 'خطا در به‌روزرسانی اطلاعات تنظیمات.', {
+        id: 'settings-refresh-error',
+        duration: 4000,
+      });
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
-  if (isLoading) {
-    return (
-      <div className={`min-h-screen flex items-center justify-center ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
-        <div className="text-center flex flex-col items-center">
-          <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-          <p className={`text-xl font-bold ${isDark ? 'text-white' : 'text-gray-800'}`}>در حال بارگذاری تنظیمات...</p>
-        </div>
-      </div>
-    );
-  }
+  const hasAnyCachedData =
+    positions.length > 0 ||
+    skillLevels.length > 0 ||
+    employmentTypes.length > 0 ||
+    leaveTypes.length > 0;
 
-  if (dropdownsError) {
+  if (dropdownsLoading && !hasAnyCachedData) {
     return (
-      <div className={`min-h-[80vh] flex items-center justify-center p-6 ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
-        <div className="max-w-xl w-full">
-          <div className={`rounded-2xl p-8 text-center border-2 ${isDark ? 'bg-red-900/20 border-red-700' : 'bg-red-50 border-red-300'}`}>
-            <div className="text-6xl mb-4">❌</div>
-            <p className={`text-xl font-bold mb-6 ${isDark ? 'text-red-400' : 'text-red-600'}`}>{dropdownsError}</p>
-            <button
-              onClick={() => dispatch(fetchDropdowns())}
-              className="bg-red-600 hover:bg-red-700 text-white px-8 py-3 rounded-xl font-bold transition shadow-md flex items-center justify-center gap-2 mx-auto"
-            >
-              <FaSync /> تلاش مجدد
-            </button>
+      <div
+        dir="rtl"
+        className={`min-h-[75vh] flex items-center justify-center p-4 ${
+          isDark
+            ? 'bg-tactical-canvas tactical-grid-dark'
+            : 'bg-tactical-lightCanvas tactical-grid-light'
+        }`}
+      >
+        <div
+          className={`px-8 py-6 border flex flex-col items-center gap-4 ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 text-slate-200'
+              : 'bg-tactical-lightSurface border-slate-900/15 text-slate-800'
+          }`}
+        >
+          <div
+            className={`w-8 h-8 border-2 border-t-transparent rounded-full animate-spin ${
+              isDark ? 'border-tactical-cyan' : 'border-brand-700'
+            }`}
+          />
+          <div className="text-xs font-bold tracking-wide">
+            در حال فراخوانی تنظیمات پایه و پیکربندی سامانه...
           </div>
         </div>
       </div>
@@ -76,61 +122,215 @@ const SettingsScreen = () => {
   }
 
   return (
-    <div className={`min-h-[85vh] p-4 md:p-8 transition-colors duration-300 ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
-      <div className={`container mx-auto max-w-7xl rounded-2xl border-2 transition-all duration-300 shadow-xl ${
-        isDark ? 'border-blue-700 bg-gray-800/50' : 'border-blue-600 bg-white'
-      }`}>
-        
-        {/* هدر */}
-        <div className={`flex flex-col md:flex-row justify-between items-center p-6 sm:p-8 border-b ${isDark ? 'border-gray-700' : 'border-gray-200'}`}>
-          <div className="text-center md:text-right mb-2 md:mb-0">
-            <h1 className={`text-2xl md:text-3xl font-black flex items-center justify-center md:justify-start gap-3 mb-2 ${isDark ? 'text-white' : 'text-gray-800'}`}>
-              <span className="text-blue-500 text-3xl"><FaCog /></span> تنظیمات سیستم
-            </h1>
-            <p className={`font-medium text-sm sm:text-base ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-              مدیریت تنظیمات پایه و زیرساخت‌های سیستم مدیریت پروژه
-            </p>
+    <div
+      dir="rtl"
+      className={`min-h-screen py-6 px-4 md:px-8 transition-colors duration-200 ${
+        isDark
+          ? 'bg-tactical-canvas tactical-grid-dark text-slate-200'
+          : 'bg-tactical-lightCanvas tactical-grid-light text-slate-900'
+      }`}
+    >
+      <div className="max-w-7xl mx-auto space-y-4">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border text-xs ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 text-slate-400'
+              : 'bg-tactical-lightSurface border-slate-900/15 text-slate-600'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`inline-block w-2 h-2 rounded-full ${
+                dropdownsError
+                  ? 'bg-tactical-danger'
+                  : isDark
+                  ? 'bg-tactical-cyan'
+                  : 'bg-brand-700'
+              }`}
+            />
+            <span className="font-bold">مرکز پیکربندی و تنظیمات زیرساخت سامانه</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 font-medium">
+            <span>انواع استخدام: {formatPersianDigits(employmentTypes.length)}</span>
+            <span className="opacity-35">|</span>
+            <span>سمت‌های سازمانی: {formatPersianDigits(positions.length)}</span>
+            <span className="opacity-35">|</span>
+            <span>سطوح مهارت: {formatPersianDigits(skillLevels.length)}</span>
+            <span className="opacity-35">|</span>
+            <span>انواع مرخصی: {formatPersianDigits(leaveTypes.length)}</span>
           </div>
         </div>
 
-        {/* تب‌ها */}
-        <div className={`p-4 sm:p-6 border-b overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] ${isDark ? 'border-gray-700 bg-gray-800/80' : 'border-gray-200 bg-gray-50/50'}`}>
-          <div className="flex flex-nowrap md:flex-wrap gap-2 md:gap-3 min-w-max md:min-w-0 pb-2 md:pb-0">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => handleTabChange(tab.id)}
-                className={`flex items-center gap-2 px-5 py-3 rounded-xl font-bold whitespace-nowrap transition-all duration-200 ${
-                  activeTab === tab.id
-                    ? 'bg-blue-600 text-white shadow-md'
-                    : isDark 
-                      ? 'bg-gray-700/50 text-gray-300 hover:bg-gray-700 hover:text-white border border-transparent' 
-                      : 'bg-white text-gray-600 hover:bg-gray-100 hover:text-gray-900 border border-gray-200'
+        <nav
+          aria-label="مسیر صفحه"
+          className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 border text-xs ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 text-slate-400'
+              : 'bg-tactical-lightSurface border-slate-900/15 text-slate-600'
+          }`}
+        >
+          <ol className="flex items-center gap-2 min-w-0">
+            <li className="shrink-0">
+              <Link
+                to="/"
+                className={`font-bold transition-colors ${
+                  isDark ? 'hover:text-tactical-cyan' : 'hover:text-brand-700'
                 }`}
               >
-                <span className="text-lg opacity-80">{tab.icon}</span>
-                <span className="text-sm">{tab.label}</span>
-              </button>
-            ))}
+                صفحه اصلی
+              </Link>
+            </li>
+            <li className="opacity-40">/</li>
+            <li className={`font-black shrink-0 ${isDark ? 'text-tactical-cyan' : 'text-brand-700'}`}>
+              تنظیمات سیستم
+            </li>
+          </ol>
+
+          <button
+            type="button"
+            onClick={handleRefreshAll}
+            disabled={dropdownsLoading || isRefreshing}
+            className={`min-h-[38px] px-4 py-1.5 border rounded-sm text-xs font-black inline-flex items-center gap-2 transition-colors disabled:opacity-50 ${
+              isDark
+                ? 'bg-tactical-canvas hover:bg-tactical-hover text-tactical-cyan border-tactical-cyan/40'
+                : 'bg-white hover:bg-slate-100 text-brand-700 border-brand-700/40'
+            }`}
+          >
+            <FaSyncAlt className={dropdownsLoading || isRefreshing ? 'animate-spin' : ''} />
+            <span>{dropdownsLoading || isRefreshing ? 'در حال بروزرسانی...' : 'بروزرسانی اطلاعات پایه'}</span>
+          </button>
+        </nav>
+
+        <section
+          className={`relative border ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15'
+              : 'bg-tactical-lightSurface border-slate-900/15 shadow-sm'
+          }`}
+        >
+          <span
+            className={`pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 ${
+              isDark ? 'border-tactical-cyan' : 'border-brand-700'
+            }`}
+          />
+          <span
+            className={`pointer-events-none absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 ${
+              isDark ? 'border-tactical-cyan' : 'border-brand-700'
+            }`}
+          />
+
+          <div
+            className={`px-6 py-5 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+              isDark
+                ? 'bg-tactical-surface2 border-slate-400/15'
+                : 'bg-tactical-lightElevated/60 border-slate-900/15'
+            }`}
+          >
+            <div className="flex items-center gap-3.5">
+              <div
+                className={`w-10 h-10 border flex items-center justify-center shrink-0 ${
+                  isDark
+                    ? 'bg-tactical-canvas border-tactical-cyan/40 text-tactical-cyan'
+                    : 'bg-white border-brand-700/30 text-brand-700'
+                }`}
+              >
+                <FaCog className="text-lg" />
+              </div>
+              <div>
+                <h1 className="text-lg md:text-xl font-black">تنظیمات و پیکربندی سامانه</h1>
+                <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                  مدیریت پارامترهای پایه منابع انسانی، ساختار سازمانی، مرخصی‌ها و هشدارهای پیامکی
+                </p>
+              </div>
+            </div>
           </div>
-        </div>
 
-        {/* محتوای تب */}
-        <div className="p-4 sm:p-6 md:p-8">
-          {activeTab === 'employment-types' && <EmploymentTypesSettings />}
-          {activeTab === 'positions' && <PositionsSettings />}
-          {activeTab === 'skill-levels' && <SkillLevelsSettings />}
-          {activeTab === 'leave-types' && <LeaveTypesSettings />}
-          {activeTab === 'reminders' && <ReminderSettings />}
-        </div>
+          {dropdownsError && (
+            <div
+              role="alert"
+              className={`mx-6 mt-6 px-4 py-3.5 border-r-4 border text-xs sm:text-sm font-bold flex items-center justify-between gap-3 flex-wrap ${
+                isDark
+                  ? 'bg-tactical-danger/10 border-tactical-danger/30 border-r-tactical-danger text-tactical-danger'
+                  : 'bg-red-50 border-red-300 border-r-red-600 text-red-800'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <FaExclamationTriangle className="text-base shrink-0" />
+                <span>{dropdownsError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleRefreshAll}
+                className={`px-3.5 py-1.5 border rounded-sm text-xs font-black ${
+                  isDark
+                    ? 'bg-tactical-surface1 border-tactical-danger/50 text-tactical-danger'
+                    : 'bg-white border-red-400 text-red-800'
+                }`}
+              >
+                تلاش مجدد
+              </button>
+            </div>
+          )}
 
-        {/* فوتر */}
-        <div className={`p-4 sm:p-6 border-t text-center text-sm font-bold flex items-center justify-center gap-2 ${
-          isDark ? 'border-gray-700 text-gray-500' : 'border-gray-200 text-gray-500'
-        }`}>
-          <span className="text-yellow-500 text-lg">💡</span> 
-          نکته: تغییرات در این بخش بر روی کل سیستم تأثیرگذار است و در لحظه اعمال می‌شود.
-        </div>
+          <div
+            role="tablist"
+            aria-label="بخش‌های تنظیمات سیستم"
+            className={`px-6 pt-4 border-b overflow-x-auto no-scrollbar ${
+              isDark
+                ? 'bg-tactical-canvas/60 border-slate-400/15'
+                : 'bg-tactical-lightCanvas/70 border-slate-900/15'
+            }`}
+          >
+            <div className="flex flex-nowrap gap-2 min-w-max">
+              {TABS_CONFIG.map((tab) => {
+                const isSelected = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => handleTabChange(tab.id)}
+                    className={`min-h-[42px] px-4 py-2.5 text-xs font-black border-t border-x rounded-t-sm inline-flex items-center gap-2 transition-colors whitespace-nowrap -mb-[1px] ${
+                      isSelected
+                        ? isDark
+                          ? 'bg-tactical-surface1 text-tactical-cyan border-slate-400/25 border-t-2 border-t-tactical-cyan'
+                          : 'bg-white text-brand-700 border-slate-900/20 border-t-2 border-t-brand-700'
+                        : isDark
+                        ? 'bg-tactical-surface2/60 text-slate-400 border-transparent hover:text-slate-200 hover:bg-tactical-hover'
+                        : 'bg-tactical-lightElevated/60 text-slate-600 border-transparent hover:text-slate-900 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    <span className="text-sm">{tab.icon}</span>
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="p-6 md:p-8">
+            {activeTab === 'employment-types' && <EmploymentTypesSettings />}
+            {activeTab === 'positions' && <PositionsSettings />}
+            {activeTab === 'skill-levels' && <SkillLevelsSettings />}
+            {activeTab === 'leave-types' && <LeaveTypesSettings />}
+            {activeTab === 'reminders' && <ReminderSettings />}
+          </div>
+
+          <div
+            className={`px-6 py-3.5 border-t flex items-center gap-2.5 text-xs font-medium ${
+              isDark
+                ? 'bg-tactical-surface2/70 border-slate-400/15 text-slate-400'
+                : 'bg-tactical-lightElevated/50 border-slate-900/15 text-slate-600'
+            }`}
+          >
+            <FaInfoCircle className={`shrink-0 ${isDark ? 'text-tactical-cyan' : 'text-brand-700'}`} />
+            <span>
+              تغییرات اعمال‌شده در این بخش به‌صورت آنی در تمام ماژول‌های پرسنلی، قراردادها و محاسبات حقوقی اعمال می‌شود.
+            </span>
+          </div>
+        </section>
       </div>
     </div>
   );

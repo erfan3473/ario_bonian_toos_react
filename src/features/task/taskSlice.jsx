@@ -1,11 +1,14 @@
-// src/features/task/taskSlice.js — کامل و بهینه‌سازی شده برای آپدیت آنی قالب‌ها
-
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axiosInstance from '../../api/axiosInstance';
 
-// ═══════════════════════════════════════════════════════════
-// Thunks
-// ═══════════════════════════════════════════════════════════
+const extractTaskError = (err, fallback = 'خطا در ارتباط با سرور') => {
+    const data = err?.response?.data;
+    if (!data) return err?.message || fallback;
+    if (typeof data === 'string') return data;
+    if (data.detail) return data.detail;
+    if (data.error) return data.error;
+    return fallback;
+};
 
 export const fetchMyTaskInbox = createAsyncThunk(
     'task/fetchMyTaskInbox',
@@ -14,7 +17,7 @@ export const fetchMyTaskInbox = createAsyncThunk(
             const { data } = await axiosInstance.get('/tasks/inbox/');
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -26,7 +29,7 @@ export const fetchSentTasks = createAsyncThunk(
             const { data } = await axiosInstance.get('/tasks/sent/');
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -36,9 +39,9 @@ export const fetchTaskDetail = createAsyncThunk(
     async (taskId, { rejectWithValue }) => {
         try {
             const { data } = await axiosInstance.get(`/tasks/${taskId}/`);
-            return data; 
+            return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -50,7 +53,7 @@ export const fetchSubordinates = createAsyncThunk(
             const { data } = await axiosInstance.get('/tasks/subordinates/');
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -60,15 +63,15 @@ export const createTask = createAsyncThunk(
     async (payload, { rejectWithValue }) => {
         try {
             let body = payload;
-            let headers = {};
+            const headers = {};
 
             if (payload.files && payload.files.length > 0) {
                 const form = new FormData();
-                form.append('title',     payload.title);
+                form.append('title', payload.title);
                 form.append('task_type', payload.task_type);
-                form.append('note',      payload.note || '');
-                form.append('send_sms',  payload.send_sms ? 'true' : 'false');
-                
+                form.append('note', payload.note || '');
+                form.append('send_sms', payload.send_sms ? 'true' : 'false');
+
                 if (payload.deadline) form.append('deadline', payload.deadline);
                 if (payload.urgency) form.append('urgency', payload.urgency);
                 if (payload.project_id) form.append('project_id', payload.project_id);
@@ -101,7 +104,7 @@ export const editTask = createAsyncThunk(
             const { data } = await axiosInstance.patch(`/tasks/${taskId}/edit/`, payload);
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -119,10 +122,11 @@ export const uploadTaskFile = createAsyncThunk(
             );
             return { taskId, file: data };
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
+
 export const startTaskStep = createAsyncThunk(
     'task/startTaskStep',
     async (taskId, { rejectWithValue }) => {
@@ -130,11 +134,10 @@ export const startTaskStep = createAsyncThunk(
             const { data } = await axiosInstance.post(`/tasks/${taskId}/start/`);
             return { taskId, ...data };
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
-
 
 export const forwardStep = createAsyncThunk(
     'task/forwardStep',
@@ -148,7 +151,7 @@ export const forwardStep = createAsyncThunk(
             });
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -160,7 +163,7 @@ export const refreshSmsStatus = createAsyncThunk(
             const response = await axiosInstance.post(`/tasks/sms-logs/${logId}/refresh/`);
             return response.data;
         } catch (error) {
-            return rejectWithValue(error.response?.data?.detail || 'خطا در بروزرسانی وضعیت پیامک');
+            return rejectWithValue(extractTaskError(error, 'خطا در بروزرسانی وضعیت پیامک'));
         }
     }
 );
@@ -172,7 +175,7 @@ export const fetchReminderSettings = createAsyncThunk(
             const { data } = await axiosInstance.get('/tasks/reminder-settings/');
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err, 'خطا در دریافت قوانین یادآوری پیامکی'));
         }
     }
 );
@@ -184,7 +187,7 @@ export const updateReminderSettings = createAsyncThunk(
             const { data } = await axiosInstance.put('/tasks/reminder-settings/', payload);
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.error || err.response?.data?.detail || 'خطا در ذخیره تنظیمات');
+            return rejectWithValue(extractTaskError(err, 'خطا در ذخیره تنظیمات یادآوری'));
         }
     }
 );
@@ -194,7 +197,7 @@ export const addTaskComment = createAsyncThunk(
     async ({ taskId, note, files }, { rejectWithValue }) => {
         try {
             let body;
-            let config = {}; 
+            let config = {};
             const hasFiles = files && files.length > 0;
 
             if (hasFiles) {
@@ -209,7 +212,7 @@ export const addTaskComment = createAsyncThunk(
             const { data } = await axiosInstance.post(`/tasks/${taskId}/comment/`, body, config);
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || 'خطا در ثبت یادداشت');
+            return rejectWithValue(extractTaskError(err, 'خطا در ثبت یادداشت'));
         }
     }
 );
@@ -221,7 +224,7 @@ export const fetchTaskTypes = createAsyncThunk(
             const { data } = await axiosInstance.get('/tasks/types/');
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -233,7 +236,7 @@ export const createTaskType = createAsyncThunk(
             const { data } = await axiosInstance.post('/tasks/types/create/', { label });
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -243,9 +246,9 @@ export const deleteTaskType = createAsyncThunk(
     async (typeId, { rejectWithValue }) => {
         try {
             await axiosInstance.delete(`/tasks/types/${typeId}/delete/`);
-            return typeId; 
+            return typeId;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -255,12 +258,12 @@ export const returnTaskStep = createAsyncThunk(
     async ({ taskId, target_user_ids, note }, { rejectWithValue }) => {
         try {
             const { data } = await axiosInstance.post(`/tasks/${taskId}/return/`, {
-                target_ids: target_user_ids, 
-                note
+                target_ids: target_user_ids,
+                note,
             });
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -272,11 +275,11 @@ export const freezeTaskTemplate = createAsyncThunk(
             const { data } = await axiosInstance.post('/tasks/freeze-templates/', {
                 template_name: templateName,
                 template_data: templateData,
-                is_global: isGlobal
+                is_global: isGlobal,
             });
-            return data; // فرض بر این است که دیتای قالب ایجاد شده (شامل id) را برمی‌گرداند
+            return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -288,7 +291,7 @@ export const fetchTaskTemplates = createAsyncThunk(
             const { data } = await axiosInstance.get('/tasks/freeze-templates/');
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -298,9 +301,9 @@ export const deleteTaskTemplate = createAsyncThunk(
     async (templateId, { rejectWithValue }) => {
         try {
             await axiosInstance.delete(`/tasks/freeze-templates/${templateId}/delete/`);
-            return templateId; 
+            return templateId;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -312,7 +315,7 @@ export const fetchAllTasksAdmin = createAsyncThunk(
             const { data } = await axiosInstance.get('/tasks/all/');
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
@@ -324,11 +327,10 @@ export const deleteTask = createAsyncThunk(
             await axiosInstance.delete(`/tasks/${taskId}/delete/`);
             return taskId;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
-
 
 export const updateTaskTemplate = createAsyncThunk(
     'task/updateTaskTemplate',
@@ -337,46 +339,44 @@ export const updateTaskTemplate = createAsyncThunk(
             const { data } = await axiosInstance.put(`/tasks/freeze-templates/${templateId}/edit/`, payload);
             return data;
         } catch (err) {
-            return rejectWithValue(err.response?.data?.detail || err.message);
+            return rejectWithValue(extractTaskError(err));
         }
     }
 );
 
-// ═══════════════════════════════════════════════════════════
-// Slice
-// ═══════════════════════════════════════════════════════════
-
 const taskSlice = createSlice({
     name: 'task',
     initialState: {
-        inbox:               [],
-        loadingInbox:        false,
-        sentTasks:           [],
-        loadingSent:         false,
-        activeTask:          null,   
-        loadingDetail:       false,
-        returning:           false,
-        subordinates:        [],
+        inbox: [],
+        loadingInbox: false,
+        sentTasks: [],
+        loadingSent: false,
+        activeTask: null,
+        loadingDetail: false,
+        returning: false,
+        subordinates: [],
         loadingSubordinates: false,
-        taskTypes:           [],     
-        loadingTypes:        false,   
-        creating:            false,
-        createSuccess:       false,
-        editingTask:         false, 
-        uploadingFile:       false,
-        error:               null,
-        needsInboxRefresh:   false,
-        forwarding:          false,
-        refreshingSms:       false,
-        reminderSettings:    [],
+        taskTypes: [],
+        loadingTypes: false,
+        creating: false,
+        createSuccess: false,
+        editingTask: false,
+        uploadingFile: false,
+        error: null,
+        needsInboxRefresh: false,
+        forwarding: false,
+        refreshingSms: false,
+        reminderSettings: [],
         loadingReminderSettings: false,
         updatingReminderSettings: false,
-        addingComment:       false,
-        freezingTemplate:    false,
-        templates:           [],
-        loadingTemplates:    false,
-        allTasks:            [],
-        loadingAllTasks:     false,
+        reminderError: null,
+        reminderUpdateSuccess: false,
+        addingComment: false,
+        freezingTemplate: false,
+        templates: [],
+        loadingTemplates: false,
+        allTasks: [],
+        loadingAllTasks: false,
     },
     reducers: {
         clearActiveTask: (state) => {
@@ -387,6 +387,10 @@ const taskSlice = createSlice({
         },
         clearTaskError: (state) => {
             state.error = null;
+        },
+        clearReminderStatus: (state) => {
+            state.reminderError = null;
+            state.reminderUpdateSuccess = false;
         },
         handleTaskInboxEvent: (state, action) => {
             const { event, task_id } = action.payload;
@@ -413,41 +417,41 @@ const taskSlice = createSlice({
                 state.error = action.payload;
             })
             .addCase(fetchMyTaskInbox.pending, (state) => {
-                state.loadingInbox      = true;
-                state.error             = null;
+                state.loadingInbox = true;
+                state.error = null;
                 state.needsInboxRefresh = false;
             })
             .addCase(fetchMyTaskInbox.fulfilled, (state, action) => {
                 state.loadingInbox = false;
-                state.inbox        = action.payload;
+                state.inbox = action.payload;
             })
             .addCase(fetchMyTaskInbox.rejected, (state, action) => {
                 state.loadingInbox = false;
-                state.error        = action.payload;
+                state.error = action.payload;
             })
             .addCase(fetchSentTasks.pending, (state) => {
                 state.loadingSent = true;
-                state.error       = null;
+                state.error = null;
             })
             .addCase(fetchSentTasks.fulfilled, (state, action) => {
                 state.loadingSent = false;
-                state.sentTasks   = action.payload;
+                state.sentTasks = action.payload;
             })
             .addCase(fetchSentTasks.rejected, (state, action) => {
                 state.loadingSent = false;
-                state.error       = action.payload;
+                state.error = action.payload;
             })
             .addCase(fetchTaskDetail.pending, (state) => {
                 state.loadingDetail = true;
-                state.error         = null;
+                state.error = null;
             })
             .addCase(fetchTaskDetail.fulfilled, (state, action) => {
                 state.loadingDetail = false;
-                state.activeTask    = action.payload;
+                state.activeTask = action.payload;
             })
             .addCase(fetchTaskDetail.rejected, (state, action) => {
                 state.loadingDetail = false;
-                state.error         = action.payload;
+                state.error = action.payload;
             })
             .addCase(editTask.pending, (state) => {
                 state.editingTask = true;
@@ -465,28 +469,28 @@ const taskSlice = createSlice({
             })
             .addCase(fetchSubordinates.fulfilled, (state, action) => {
                 state.loadingSubordinates = false;
-                state.subordinates        = action.payload;
+                state.subordinates = action.payload;
             })
             .addCase(fetchSubordinates.rejected, (state, action) => {
                 state.loadingSubordinates = false;
-                state.error               = action.payload;
+                state.error = action.payload;
             })
             .addCase(createTask.pending, (state) => {
-                state.creating       = true;
-                state.createSuccess  = false;
-                state.error          = null;
+                state.creating = true;
+                state.createSuccess = false;
+                state.error = null;
             })
             .addCase(createTask.fulfilled, (state) => {
-                state.creating      = false;
+                state.creating = false;
                 state.createSuccess = true;
             })
             .addCase(createTask.rejected, (state, action) => {
                 state.creating = false;
-                state.error    = action.payload;
+                state.error = action.payload;
             })
             .addCase(uploadTaskFile.pending, (state) => {
                 state.uploadingFile = true;
-                state.error         = null;
+                state.error = null;
             })
             .addCase(uploadTaskFile.fulfilled, (state, action) => {
                 state.uploadingFile = false;
@@ -499,18 +503,18 @@ const taskSlice = createSlice({
             })
             .addCase(uploadTaskFile.rejected, (state, action) => {
                 state.uploadingFile = false;
-                state.error         = action.payload;
+                state.error = action.payload;
             })
             .addCase(forwardStep.pending, (state) => {
                 state.forwarding = true;
-                state.error      = null;
+                state.error = null;
             })
             .addCase(forwardStep.fulfilled, (state) => {
                 state.forwarding = false;
             })
             .addCase(forwardStep.rejected, (state, action) => {
                 state.forwarding = false;
-                state.error      = action.payload;
+                state.error = action.payload;
             })
             .addCase(refreshSmsStatus.pending, (state) => {
                 state.refreshingSms = true;
@@ -538,26 +542,34 @@ const taskSlice = createSlice({
             })
             .addCase(fetchReminderSettings.pending, (state) => {
                 state.loadingReminderSettings = true;
-                state.error = null;
+                state.reminderError = null;
             })
             .addCase(fetchReminderSettings.fulfilled, (state, action) => {
                 state.loadingReminderSettings = false;
-                state.reminderSettings = action.payload;
+                state.reminderSettings = Array.isArray(action.payload) ? action.payload : [];
             })
             .addCase(fetchReminderSettings.rejected, (state, action) => {
                 state.loadingReminderSettings = false;
-                state.error = action.payload;
+                state.reminderError = action.payload;
             })
             .addCase(updateReminderSettings.pending, (state) => {
                 state.updatingReminderSettings = true;
-                state.error = null;
+                state.reminderError = null;
+                state.reminderUpdateSuccess = false;
             })
-            .addCase(updateReminderSettings.fulfilled, (state) => {
+            .addCase(updateReminderSettings.fulfilled, (state, action) => {
                 state.updatingReminderSettings = false;
+                state.reminderUpdateSuccess = true;
+                if (Array.isArray(action.payload?.data)) {
+                    state.reminderSettings = action.payload.data;
+                } else if (Array.isArray(action.payload)) {
+                    state.reminderSettings = action.payload;
+                }
             })
             .addCase(updateReminderSettings.rejected, (state, action) => {
                 state.updatingReminderSettings = false;
-                state.error = action.payload;
+                state.reminderUpdateSuccess = false;
+                state.reminderError = action.payload;
             })
             .addCase(addTaskComment.pending, (state) => {
                 state.addingComment = true;
@@ -569,7 +581,7 @@ const taskSlice = createSlice({
                     const newLog = action.payload;
                     state.activeTask.logs = [
                         newLog,
-                        ...(state.activeTask.logs || [])
+                        ...(state.activeTask.logs || []),
                     ];
                 }
             })
@@ -590,30 +602,28 @@ const taskSlice = createSlice({
                 state.error = action.payload;
             })
             .addCase(createTaskType.fulfilled, (state, action) => {
-                state.taskTypes.push(action.payload); 
+                state.taskTypes.push(action.payload);
             })
             .addCase(deleteTaskType.fulfilled, (state, action) => {
                 state.taskTypes = state.taskTypes.filter(t => t.id !== action.payload);
             })
             .addCase(returnTaskStep.pending, (state) => {
                 state.returning = true;
-                state.error     = null;
+                state.error = null;
             })
             .addCase(returnTaskStep.fulfilled, (state) => {
                 state.returning = false;
             })
             .addCase(returnTaskStep.rejected, (state, action) => {
                 state.returning = false;
-                state.error     = action.payload;
+                state.error = action.payload;
             })
-            // ── templates (تیره‌سازی آپدیت آنی) ──
             .addCase(freezeTaskTemplate.pending, (state) => {
                 state.freezingTemplate = true;
                 state.error = null;
             })
             .addCase(freezeTaskTemplate.fulfilled, (state, action) => {
                 state.freezingTemplate = false;
-                // اضافه کردن قالب جدید بلافاصله به لیست برای نمایش در دراپ‌دان بدون نیاز به رفرش
                 if (action.payload) {
                     state.templates.unshift(action.payload);
                 }
@@ -663,6 +673,7 @@ export const {
     clearActiveTask,
     clearCreateSuccess,
     clearTaskError,
+    clearReminderStatus,
     handleTaskInboxEvent,
 } = taskSlice.actions;
 

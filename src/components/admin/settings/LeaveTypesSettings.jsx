@@ -1,38 +1,131 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import toast from 'react-hot-toast';
 import {
   createLeaveType,
   updateLeaveType,
   deleteLeaveType,
+  resetDropdownUpdateStatus,
 } from '../../../features/admin/dropdownsSlice';
+import {
+  FaUmbrellaBeach,
+  FaPlus,
+  FaEdit,
+  FaTrash,
+  FaSave,
+  FaTimes,
+  FaSearch,
+  FaCheckCircle,
+  FaExclamationTriangle,
+  FaInfoCircle,
+  FaChevronDown,
+} from 'react-icons/fa';
+
+const formatPersianDigits = (value) => {
+  if (value === null || value === undefined || value === '') return '';
+  return String(value).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[digit]);
+};
+
+const normalizeDigits = (val) => {
+  if (val === null || val === undefined) return '';
+  return String(val)
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+};
+
+const CATEGORY_CONFIG = {
+  PAID: { name: 'مرخصی با حقوق', accent: '#10B981' },
+  UNPAID: { name: 'مرخصی بدون حقوق', accent: '#EF4444' },
+  SICK: { name: 'مرخصی استعلاجی', accent: '#38BDF8' },
+  MATERNITY: { name: 'مرخصی زایمان', accent: '#EC4899' },
+  SPECIAL: { name: 'مرخصی استثنایی', accent: '#F59E0B' },
+  OTHER: { name: 'سایر مرخصی‌ها', accent: '#64748B' },
+};
+
+const SUGGESTED_COLORS = [
+  { name: 'سبز', color: '#10B981' },
+  { name: 'آبی روشن', color: '#38BDF8' },
+  { name: 'قرمز', color: '#EF4444' },
+  { name: 'نارنجی', color: '#F59E0B' },
+  { name: 'بنفش', color: '#8B5CF6' },
+  { name: 'صورتی', color: '#EC4899' },
+  { name: 'فیروزه‌ای', color: '#14B8A6' },
+  { name: 'خاکستری', color: '#64748B' },
+];
 
 const LeaveTypesSettings = () => {
   const dispatch = useDispatch();
-  const { leaveTypes, updateStatus } = useSelector((state) => state.admin.dropdowns);
-  const mode = useSelector((state) => state.theme?.mode || "dark");
-  const isDark = mode === "dark";
+  const { leaveTypes = [], updateStatus = {} } = useSelector(
+    (state) => state.admin.dropdowns || {}
+  );
+  const mode = useSelector((state) => state.theme?.mode || 'dark');
+  const isDark = mode === 'dark';
+
+  const isOwnDomain = updateStatus?.domain === 'leaveType';
+  const isSubmitting = Boolean(isOwnDomain && updateStatus?.loading);
+  const updateSuccess = Boolean(isOwnDomain && updateStatus?.success);
+  const updateError = isOwnDomain ? updateStatus?.error : null;
+  const actionType = isOwnDomain ? updateStatus?.actionType : null;
 
   const formRef = useRef(null);
+  const errorAlertRef = useRef(null);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [formData, setFormData] = useState({
-    key: '', name: '', category: 'PAID', description: '',
-    max_days_per_year: 0, requires_approval: true, requires_document: false, color_hex: '#3B82F6',
-  });
+  const [deleteConfirmId, setDeleteConfirmId] = useState(null);
+
+  const initialFormState = {
+    key: '',
+    name: '',
+    category: 'PAID',
+    description: '',
+    max_days_per_year: 0,
+    requires_approval: true,
+    requires_document: false,
+    color_hex: '#38BDF8',
+  };
+
+  const [formData, setFormData] = useState(initialFormState);
 
   useEffect(() => {
-    if (showForm && formRef.current) {
-      setTimeout(() => {
-        formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 100);
+    if (updateSuccess) {
+      const messages = {
+        create: 'نوع مرخصی جدید با موفقیت ایجاد شد.',
+        update: 'تغییرات نوع مرخصی با موفقیت ذخیره شد.',
+        delete: 'نوع مرخصی با موفقیت غیرفعال شد.',
+      };
+      toast.success(messages[actionType] || 'عملیات با موفقیت انجام شد.', {
+        id: 'leave-type-success',
+        duration: 4000,
+      });
+
+      if (actionType === 'create' || actionType === 'update') {
+        setFormData(initialFormState);
+        setShowForm(false);
+        setEditingId(null);
+      }
+      setDeleteConfirmId(null);
     }
-  }, [showForm]);
+  }, [updateSuccess, actionType]);
+
+  useEffect(() => {
+    if (updateError) {
+      toast.error(updateError, { id: 'leave-type-error', duration: 5000 });
+      if (errorAlertRef.current) {
+        errorAlertRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  }, [updateError]);
 
   const filteredLeaveTypes = useMemo(() => {
-    return (leaveTypes || []).filter((lt) =>
-      lt.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      lt.key?.toLowerCase().includes(searchTerm.toLowerCase())
+    const query = searchTerm.trim().toLowerCase();
+    if (!query) return leaveTypes;
+    return leaveTypes.filter(
+      (lt) =>
+        lt.name?.toLowerCase().includes(query) ||
+        lt.key?.toLowerCase().includes(query) ||
+        lt.description?.toLowerCase().includes(query)
     );
   }, [leaveTypes, searchTerm]);
 
@@ -45,314 +138,768 @@ const LeaveTypesSettings = () => {
     }, {});
   }, [filteredLeaveTypes]);
 
-  // تنظیم رنگ‌ها به صورت داینامیک بر اساس تم
-  const categoryConfig = {
-    PAID: {
-      name: '💰 مرخصی با حقوق', icon: '💰',
-      gradient: isDark ? 'from-green-900/40 to-green-800/10' : 'from-green-50 to-white',
-      borderColor: isDark ? 'border-green-700/50' : 'border-green-200',
-      textColor: isDark ? 'text-green-400' : 'text-green-700',
-    },
-    UNPAID: {
-      name: '🚫 مرخصی بدون حقوق', icon: '🚫',
-      gradient: isDark ? 'from-red-900/40 to-red-800/10' : 'from-red-50 to-white',
-      borderColor: isDark ? 'border-red-700/50' : 'border-red-200',
-      textColor: isDark ? 'text-red-400' : 'text-red-700',
-    },
-    SICK: {
-      name: '🏥 مرخصی استعلاجی', icon: '🏥',
-      gradient: isDark ? 'from-blue-900/40 to-blue-800/10' : 'from-blue-50 to-white',
-      borderColor: isDark ? 'border-blue-700/50' : 'border-blue-200',
-      textColor: isDark ? 'text-blue-400' : 'text-blue-700',
-    },
-    MATERNITY: {
-      name: '👶 مرخصی زایمان', icon: '👶',
-      gradient: isDark ? 'from-pink-900/40 to-pink-800/10' : 'from-pink-50 to-white',
-      borderColor: isDark ? 'border-pink-700/50' : 'border-pink-200',
-      textColor: isDark ? 'text-pink-400' : 'text-pink-700',
-    },
-    SPECIAL: {
-      name: '⭐ مرخصی استثنایی', icon: '⭐',
-      gradient: isDark ? 'from-yellow-900/40 to-yellow-800/10' : 'from-yellow-50 to-white',
-      borderColor: isDark ? 'border-yellow-700/50' : 'border-yellow-200',
-      textColor: isDark ? 'text-yellow-400' : 'text-yellow-700',
-    },
-    OTHER: {
-      name: '📋 سایر', icon: '📋',
-      gradient: isDark ? 'from-gray-800/60 to-gray-700/30' : 'from-gray-100 to-white',
-      borderColor: isDark ? 'border-gray-600' : 'border-gray-200',
-      textColor: isDark ? 'text-gray-400' : 'text-gray-600',
-    },
+  const openCreateForm = () => {
+    dispatch(resetDropdownUpdateStatus());
+    setFormData(initialFormState);
+    setEditingId(null);
+    setShowForm(true);
+    setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
   };
 
-  const suggestedColors = [
-    { name: 'سبز', color: '#10B981' }, { name: 'آبی', color: '#3B82F6' },
-    { name: 'قرمز', color: '#EF4444' }, { name: 'نارنجی', color: '#F59E0B' },
-    { name: 'بنفش', color: '#8B5CF6' }, { name: 'صورتی', color: '#EC4899' },
-    { name: 'فیروزه‌ای', color: '#14B8A6' }, { name: 'خاکستری', color: '#6B7280' },
-  ];
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const submitData = { ...formData, max_days_per_year: parseInt(formData.max_days_per_year) || 0 };
-    if (editingId) dispatch(updateLeaveType({ id: editingId, data: submitData }));
-    else dispatch(createLeaveType(submitData));
+  const handleEdit = (leaveType) => {
+    dispatch(resetDropdownUpdateStatus());
+    setFormData({
+      key: leaveType.key || '',
+      name: leaveType.name || '',
+      category: leaveType.category || 'PAID',
+      description: leaveType.description || '',
+      max_days_per_year: leaveType.max_days_per_year ?? 0,
+      requires_approval: leaveType.requires_approval ?? true,
+      requires_document: leaveType.requires_document ?? false,
+      color_hex: leaveType.color_hex || '#38BDF8',
+    });
+    setEditingId(leaveType.id);
+    setShowForm(true);
+    setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
   };
 
-  const resetForm = () => {
-    setFormData({ key: '', name: '', category: 'PAID', description: '', max_days_per_year: 0, requires_approval: true, requires_document: false, color_hex: '#3B82F6' });
+  const closeForm = () => {
+    dispatch(resetDropdownUpdateStatus());
+    setFormData(initialFormState);
     setShowForm(false);
     setEditingId(null);
   };
 
-  const handleEdit = (leaveType) => {
-    setFormData({
-      key: leaveType.key || '', name: leaveType.name || '', category: leaveType.category || 'PAID',
-      description: leaveType.description || '', max_days_per_year: leaveType.max_days_per_year || 0,
-      requires_approval: leaveType.requires_approval ?? true, requires_document: leaveType.requires_document ?? false,
-      color_hex: leaveType.color_hex || '#3B82F6',
-    });
-    setEditingId(leaveType.id);
-    setShowForm(true);
-  };
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const cleanKey = normalizeDigits(formData.key)
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '_')
+      .replace(/[^a-z0-9_]/g, '');
 
-  const handleDelete = (id, name) => {
-    if (window.confirm(`آیا از غیرفعال کردن "${name}" مطمئن هستید؟`)) {
-      dispatch(deleteLeaveType(id));
+    if (!formData.name.trim()) {
+      toast.error('وارد کردن نام فارسی نوع مرخصی الزامی است.');
+      return;
+    }
+    if (!cleanKey) {
+      toast.error('وارد کردن شناسه یکتا با حروف انگلیسی یا خط زیر الزامی است.');
+      return;
+    }
+
+    const submitData = {
+      key: cleanKey,
+      name: formData.name.trim(),
+      category: formData.category,
+      description: formData.description.trim(),
+      max_days_per_year: Math.min(
+        365,
+        Math.max(0, parseInt(normalizeDigits(formData.max_days_per_year), 10) || 0)
+      ),
+      requires_approval: Boolean(formData.requires_approval),
+      requires_document: Boolean(formData.requires_document),
+      color_hex: formData.color_hex,
+    };
+
+    if (editingId) {
+      dispatch(updateLeaveType({ id: editingId, data: submitData }));
+    } else {
+      dispatch(createLeaveType(submitData));
     }
   };
 
-  const generateKey = (name) => name.trim().toUpperCase().replace(/\s+/g, '_').replace(/[^A-Z0-9_]/g, '');
-
-  const handleNameChange = (e) => {
-    const name = e.target.value;
-    setFormData((prev) => ({ ...prev, name, key: editingId ? prev.key : generateKey(name) }));
+  const handleConfirmDelete = (id) => {
+    dispatch(resetDropdownUpdateStatus());
+    dispatch(deleteLeaveType(id));
   };
 
-  useEffect(() => {
-    if (updateStatus?.success) resetForm();
-  }, [updateStatus?.success]);
+  const inputBaseClass = `w-full min-h-[42px] px-3.5 py-2.5 text-sm border rounded-sm transition-colors focus:outline-none focus:ring-1 ${
+    isDark
+      ? 'bg-tactical-canvas text-slate-100 border-slate-400/20 focus:border-tactical-cyan focus:ring-tactical-cyan/40 placeholder-slate-500'
+      : 'bg-tactical-lightCanvas text-slate-900 border-slate-900/20 focus:border-brand-700 focus:ring-brand-700/30 placeholder-slate-400'
+  }`;
 
-  const inputClass = `w-full px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-green-500 transition-colors ${isDark ? 'bg-gray-700 text-white border-gray-600' : 'bg-gray-50 text-gray-900 border-gray-300'}`;
-  const labelClass = `block mb-2 font-bold text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`;
+  const selectBaseClass = `w-full min-h-[42px] pl-9 pr-3.5 py-2.5 text-sm border rounded-sm appearance-none transition-colors focus:outline-none focus:ring-1 ${
+    isDark
+      ? 'bg-tactical-canvas text-slate-100 border-slate-400/20 focus:border-tactical-cyan focus:ring-tactical-cyan/40'
+      : 'bg-tactical-lightCanvas text-slate-900 border-slate-900/20 focus:border-brand-700 focus:ring-brand-700/30'
+  }`;
+
+  const labelClass = `block mb-1.5 text-xs font-bold ${
+    isDark ? 'text-slate-300' : 'text-slate-700'
+  }`;
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b pb-4 border-dashed border-gray-500/30">
+      <div
+        className={`pb-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+          isDark ? 'border-slate-400/15' : 'border-slate-900/15'
+        }`}
+      >
         <div>
-          <h3 className={`font-black text-xl flex items-center gap-2 ${isDark ? 'text-white' : 'text-gray-800'}`}>🏖️ انواع مرخصی</h3>
-          <p className={`text-sm mt-1 font-medium ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>مدیریت انواع مرخصی و تنظیمات مربوطه</p>
+          <h2 className="text-base md:text-lg font-black flex items-center gap-2.5">
+            <FaUmbrellaBeach className={isDark ? 'text-tactical-cyan' : 'text-brand-700'} />
+            <span>انواع مرخصی و سقف سهمیه سالانه</span>
+          </h2>
+          <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+            تعریف قوانین مرخصی استحقاقی، استعلاجی، بدون حقوق و شرایط تأیید مدارک
+          </p>
         </div>
-        <button
-          onClick={() => setShowForm(!showForm)}
-          className={`px-5 py-2.5 rounded-xl font-bold transition shadow-sm ${
-            showForm ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-green-600 hover:bg-green-700 text-white'
-          }`}
-        >
-          {showForm ? '❌ لغو' : '➕ نوع مرخصی جدید'}
-        </button>
+
+        {!showForm && (
+          <button
+            type="button"
+            onClick={openCreateForm}
+            className={`min-h-[40px] px-4 py-2 border rounded-sm text-xs font-black inline-flex items-center gap-2 transition-colors self-start sm:self-center ${
+              isDark
+                ? 'bg-tactical-cyan hover:bg-sky-300 text-slate-950 border-tactical-cyan'
+                : 'bg-brand-700 hover:bg-brand-900 text-white border-brand-900'
+            }`}
+          >
+            <FaPlus />
+            <span>تعریف نوع مرخصی جدید</span>
+          </button>
+        )}
       </div>
 
-      {updateStatus?.error && (
-        <div className={`rounded-xl p-4 border font-bold flex items-center gap-2 ${isDark ? 'bg-red-900/20 border-red-700 text-red-400' : 'bg-red-50 border-red-300 text-red-700'}`}>
-          <span>❌</span> {updateStatus.error}
+      {updateError && (
+        <div
+          ref={errorAlertRef}
+          role="alert"
+          aria-live="assertive"
+          className={`px-4 py-3.5 border-r-4 border text-xs sm:text-sm font-bold flex items-center gap-3 ${
+            isDark
+              ? 'bg-tactical-danger/10 border-tactical-danger/30 border-r-tactical-danger text-tactical-danger'
+              : 'bg-red-50 border-red-300 border-r-red-600 text-red-800'
+          }`}
+        >
+          <FaExclamationTriangle className="text-base shrink-0" />
+          <span>{updateError}</span>
         </div>
       )}
 
-      {/* Form */}
       {showForm && (
-        <form ref={formRef} onSubmit={handleSubmit} className={`rounded-2xl p-6 border shadow-sm space-y-6 transition-colors scroll-mt-4 ${isDark ? 'bg-gray-800/80 border-gray-700' : 'bg-white border-gray-200'}`}>
-          <h4 className={`font-black text-lg pb-3 border-b ${isDark ? 'text-white border-gray-700' : 'text-gray-800 border-gray-200'}`}>
-            {editingId ? '✏️ ویرایش نوع مرخصی' : '➕ ایجاد نوع مرخصی جدید'}
-          </h4>
+        <div
+          ref={formRef}
+          className={`border ${
+            isDark
+              ? 'bg-tactical-surface2 border-slate-400/20'
+              : 'bg-tactical-lightCanvas border-slate-900/20'
+          }`}
+        >
+          <div
+            className={`px-5 py-3.5 border-b flex items-center justify-between gap-3 ${
+              isDark
+                ? 'bg-tactical-canvas border-slate-400/15'
+                : 'bg-tactical-lightElevated border-slate-900/15'
+            }`}
+          >
+            <span className="text-sm font-black">
+              {editingId ? 'ویرایش مشخصات نوع مرخصی' : 'ایجاد نوع مرخصی جدید'}
+            </span>
+            <button
+              type="button"
+              onClick={closeForm}
+              className={`min-h-[34px] px-3 py-1 border rounded-sm text-xs font-bold inline-flex items-center gap-1.5 ${
+                isDark
+                  ? 'bg-tactical-surface2 hover:bg-tactical-hover text-slate-300 border-slate-400/20'
+                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-900/15'
+              }`}
+            >
+              <FaTimes />
+              <span>بستن فرم</span>
+            </button>
+          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div>
-              <label className={labelClass}>نام مرخصی <span className="text-red-500">*</span></label>
-              <input type="text" value={formData.name} onChange={handleNameChange} placeholder="مرخصی استحقاقی" required className={inputClass} />
-            </div>
+          <form id="leave-type-form" onSubmit={handleSubmit} className="p-5 md:p-6 space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div>
+                <label htmlFor="leave_name" className={labelClass}>
+                  عنوان فارسی مرخصی <span className="text-tactical-danger">*</span>
+                </label>
+                <input
+                  id="leave_name"
+                  type="text"
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  placeholder="مثال: مرخصی استحقاقی"
+                  required
+                  className={inputBaseClass}
+                />
+              </div>
 
-            <div>
-              <label className={labelClass}>کلید یکتا <span className="text-red-500">*</span></label>
-              <input type="text" value={formData.key} onChange={(e) => setFormData({ ...formData, key: e.target.value.toUpperCase() })} placeholder="ANNUAL_LEAVE" required disabled={!!editingId} className={`${inputClass} disabled:opacity-50 font-mono`} dir="ltr" />
-              <p className={`text-[10px] mt-1.5 font-medium ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>فقط حروف انگلیسی، اعداد و _ مجاز است</p>
-            </div>
+              <div>
+                <label htmlFor="leave_key" className={labelClass}>
+                  شناسه سیستمی یکتا <span className="text-tactical-danger">*</span>
+                </label>
+                <input
+                  id="leave_key"
+                  type="text"
+                  dir="ltr"
+                  value={formData.key}
+                  onChange={(e) => setFormData({ ...formData, key: e.target.value })}
+                  placeholder="annual_leave"
+                  required
+                  disabled={Boolean(editingId)}
+                  className={`${inputBaseClass} text-left disabled:opacity-55`}
+                />
+                <p className={`text-[11px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                  فقط حروف انگلیسی، اعداد و خط زیر مجاز است
+                </p>
+              </div>
 
-            <div>
-              <label className={labelClass}>دسته‌بندی</label>
-              <select value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} className={inputClass}>
-                {Object.entries(categoryConfig).map(([key, config]) => (
-                  <option key={key} value={key}>{config.icon} {config.name.replace(/^.+\s/, '')}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className={labelClass}>حداکثر روز در سال</label>
-              <input type="number" min="0" max="365" value={formData.max_days_per_year} onChange={(e) => setFormData({ ...formData, max_days_per_year: parseInt(e.target.value) || 0 })} className={inputClass} />
-              <p className={`text-[10px] mt-1.5 font-medium ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>0 = بدون محدودیت</p>
-            </div>
-
-            <div className="md:col-span-2">
-              <label className={labelClass}>رنگ نمایش</label>
-              <div className="flex flex-wrap sm:flex-nowrap gap-3 items-center">
-                <input type="color" value={formData.color_hex} onChange={(e) => setFormData({ ...formData, color_hex: e.target.value })} className={`w-14 h-12 rounded-xl cursor-pointer border-2 p-1 ${isDark ? 'border-gray-600 bg-gray-700' : 'border-gray-300 bg-white'}`} />
-                <input type="text" value={formData.color_hex} onChange={(e) => setFormData({ ...formData, color_hex: e.target.value })} placeholder="#3B82F6" className={`${inputClass} sm:w-32 font-mono`} dir="ltr" />
-                <div className="flex flex-wrap gap-2 mr-2">
-                  {suggestedColors.map((item) => (
-                    <button key={item.color} type="button" onClick={() => setFormData({ ...formData, color_hex: item.color })} className="w-8 h-8 rounded-lg hover:scale-110 transition shadow-sm border-2 border-transparent focus:border-white" style={{ backgroundColor: item.color }} title={item.name} />
-                  ))}
+              <div>
+                <label htmlFor="leave_category" className={labelClass}>
+                  دسته‌بندی حقوقی
+                </label>
+                <div className="relative">
+                  <select
+                    id="leave_category"
+                    value={formData.category}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    className={selectBaseClass}
+                  >
+                    {Object.entries(CATEGORY_CONFIG).map(([key, config]) => (
+                      <option key={key} value={key}>
+                        {config.name}
+                      </option>
+                    ))}
+                  </select>
+                  <FaChevronDown className="absolute left-3 top-1/2 -translate-y-1/2 text-xs pointer-events-none opacity-60" />
                 </div>
               </div>
+
+              <div>
+                <label htmlFor="leave_max_days" className={labelClass}>
+                  سقف روز مجاز در سال (عدد ۰ به معنای نامحدود)
+                </label>
+                <input
+                  id="leave_max_days"
+                  type="number"
+                  min="0"
+                  max="365"
+                  dir="ltr"
+                  value={formData.max_days_per_year}
+                  onChange={(e) => setFormData({ ...formData, max_days_per_year: e.target.value })}
+                  className={`${inputBaseClass} text-left`}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label htmlFor="leave_color_hex" className={labelClass}>
+                  کد رنگ نمایش در تقویم و گزارش‌ها
+                </label>
+                <div className="flex flex-wrap sm:flex-nowrap gap-3 items-center">
+                  <input
+                    type="color"
+                    aria-label="انتخاب رنگ مرخصی"
+                    value={formData.color_hex}
+                    onChange={(e) => setFormData({ ...formData, color_hex: e.target.value })}
+                    className={`w-12 min-h-[42px] rounded-sm cursor-pointer border p-1 ${
+                      isDark
+                        ? 'border-slate-400/20 bg-tactical-canvas'
+                        : 'border-slate-900/20 bg-white'
+                    }`}
+                  />
+                  <input
+                    id="leave_color_hex"
+                    type="text"
+                    dir="ltr"
+                    value={formData.color_hex}
+                    onChange={(e) => setFormData({ ...formData, color_hex: e.target.value })}
+                    placeholder="#38BDF8"
+                    className={`${inputBaseClass} sm:w-36 text-left uppercase`}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    {SUGGESTED_COLORS.map((item) => (
+                      <button
+                        key={item.color}
+                        type="button"
+                        onClick={() => setFormData({ ...formData, color_hex: item.color })}
+                        className={`w-7 h-7 rounded-sm border transition-transform hover:scale-105 ${
+                          formData.color_hex.toUpperCase() === item.color
+                            ? 'ring-2 ring-offset-1 ring-tactical-cyan border-white'
+                            : 'border-white/20'
+                        }`}
+                        style={{ backgroundColor: item.color }}
+                        title={item.name}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="md:col-span-2">
+                <label htmlFor="leave_description" className={labelClass}>
+                  توضیحات و ضوابط استفاده
+                </label>
+                <textarea
+                  id="leave_description"
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  rows="2"
+                  placeholder="توضیحات تکمیلی درباره این نوع مرخصی..."
+                  className={`${inputBaseClass} resize-none`}
+                />
+              </div>
             </div>
 
-            <div className="md:col-span-2">
-              <label className={labelClass}>توضیحات</label>
-              <textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} rows="2" placeholder="توضیحات تکمیلی درباره این نوع مرخصی..." className={`${inputClass} resize-none`} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label
+                className={`flex items-center gap-3 p-3.5 border rounded-sm cursor-pointer ${
+                  isDark
+                    ? 'bg-tactical-canvas border-slate-400/20'
+                    : 'bg-white border-slate-900/15'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={formData.requires_approval}
+                  onChange={(e) =>
+                    setFormData({ ...formData, requires_approval: e.target.checked })
+                  }
+                  className="w-4 h-4 accent-emerald-600 cursor-pointer shrink-0"
+                />
+                <span className="font-bold text-xs">نیاز به تأیید مدیر دارد</span>
+              </label>
+
+              <label
+                className={`flex items-center gap-3 p-3.5 border rounded-sm cursor-pointer ${
+                  isDark
+                    ? 'bg-tactical-canvas border-slate-400/20'
+                    : 'bg-white border-slate-900/15'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={formData.requires_document}
+                  onChange={(e) =>
+                    setFormData({ ...formData, requires_document: e.target.checked })
+                  }
+                  className="w-4 h-4 accent-amber-500 cursor-pointer shrink-0"
+                />
+                <span className="font-bold text-xs">نیاز به پیوست مدرک یا گواهی دارد</span>
+              </label>
             </div>
-          </div>
 
-          <div className="flex flex-wrap gap-6 pt-2">
-            <label className="flex items-center gap-3 cursor-pointer group">
-              <input type="checkbox" checked={formData.requires_approval} onChange={(e) => setFormData({ ...formData, requires_approval: e.target.checked })} className={`w-5 h-5 rounded cursor-pointer transition-colors focus:ring-green-500 text-green-600 ${isDark ? 'border-gray-600 bg-gray-700' : 'border-gray-300 bg-white'}`} />
-              <span className={`font-bold text-sm transition-colors ${isDark ? 'text-gray-300 group-hover:text-white' : 'text-gray-700 group-hover:text-gray-900'}`}>✅ نیاز به تایید مدیر</span>
-            </label>
-            <label className="flex items-center gap-3 cursor-pointer group">
-              <input type="checkbox" checked={formData.requires_document} onChange={(e) => setFormData({ ...formData, requires_document: e.target.checked })} className={`w-5 h-5 rounded cursor-pointer transition-colors focus:ring-green-500 text-green-600 ${isDark ? 'border-gray-600 bg-gray-700' : 'border-gray-300 bg-white'}`} />
-              <span className={`font-bold text-sm transition-colors ${isDark ? 'text-gray-300 group-hover:text-white' : 'text-gray-700 group-hover:text-gray-900'}`}>📄 نیاز به مدرک/گواهی</span>
-            </label>
-          </div>
-
-          <div className={`rounded-xl p-4 border transition-colors ${isDark ? 'bg-gray-800/50 border-gray-700' : 'bg-gray-50 border-gray-200'}`}>
-            <p className={`text-xs font-bold mb-3 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>پیش‌نمایش:</p>
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-sm" style={{ backgroundColor: formData.color_hex }}>
-                {formData.name?.[0] || '?'}
+            <div
+              className="p-4 border-r-4 border flex items-center gap-3"
+              style={{
+                backgroundColor: isDark ? '#05070A' : '#FFFFFF',
+                borderColor: isDark ? 'rgba(148,163,184,0.15)' : 'rgba(15,23,42,0.12)',
+                borderRightColor: formData.color_hex,
+              }}
+            >
+              <div
+                className="w-10 h-10 rounded-sm flex items-center justify-center text-white font-black text-base shrink-0"
+                style={{ backgroundColor: formData.color_hex }}
+              >
+                {formData.name?.[0] || 'م'}
               </div>
               <div>
-                <p className={`font-black ${isDark ? 'text-white' : 'text-gray-800'}`}>{formData.name || 'نام مرخصی'}</p>
-                <p className={`text-xs font-medium mt-0.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-                  {categoryConfig[formData.category]?.name} • حداکثر {formData.max_days_per_year || '∞'} روز
+                <span className={`block text-[10px] font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                  پیش‌نمایش برچسب در سامانه
+                </span>
+                <p className="font-black text-sm">{formData.name || 'عنوان مرخصی'}</p>
+                <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                  {CATEGORY_CONFIG[formData.category]?.name} — سقف سالانه:{' '}
+                  {Number(formData.max_days_per_year) > 0
+                    ? `${formatPersianDigits(formData.max_days_per_year)} روز`
+                    : 'نامحدود'}
                 </p>
               </div>
             </div>
-          </div>
+          </form>
 
-          <div className={`flex justify-end gap-3 pt-5 border-t ${isDark ? 'border-gray-700' : 'border-gray-200'}`}>
-            <button type="button" onClick={resetForm} disabled={updateStatus?.loading} className={`px-6 py-2.5 rounded-xl font-bold transition disabled:opacity-50 ${isDark ? 'bg-gray-700 hover:bg-gray-600 text-white' : 'bg-gray-200 hover:bg-gray-300 text-gray-800'}`}>انصراف</button>
-            <button type="submit" disabled={updateStatus?.loading} className="bg-green-600 hover:bg-green-700 text-white px-8 py-2.5 rounded-xl font-bold transition disabled:opacity-50 shadow-md flex items-center justify-center min-w-[140px]">
-              {updateStatus?.loading ? <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : editingId ? '💾 ذخیره تغییرات' : '➕ ایجاد'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Search */}
-      <div className="relative">
-        <span className="absolute right-4 top-1/2 -translate-y-1/2 opacity-50">🔍</span>
-        <input type="text" placeholder="جستجو در انواع مرخصی..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className={`w-full pr-10 pl-4 py-3.5 rounded-xl border focus:outline-none focus:ring-2 focus:ring-green-500 transition-colors shadow-sm ${isDark ? 'bg-gray-800 border-gray-700 text-white' : 'bg-white border-gray-200 text-gray-900'}`} />
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className={`rounded-xl p-4 text-center border shadow-sm ${isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'}`}>
-          <p className={`text-3xl font-black ${isDark ? 'text-white' : 'text-gray-800'}`}>{(leaveTypes || []).length}</p>
-          <p className={`text-xs font-bold mt-1 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>کل انواع مرخصی</p>
-        </div>
-        <div className={`rounded-xl p-4 text-center border shadow-sm ${isDark ? 'bg-green-900/20 border-green-700/50' : 'bg-green-50 border-green-200'}`}>
-          <p className={`text-3xl font-black ${isDark ? 'text-green-400' : 'text-green-600'}`}>{(leaveTypes || []).filter((l) => l.category === 'PAID').length}</p>
-          <p className={`text-xs font-bold mt-1 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>با حقوق</p>
-        </div>
-        <div className={`rounded-xl p-4 text-center border shadow-sm ${isDark ? 'bg-red-900/20 border-red-700/50' : 'bg-red-50 border-red-200'}`}>
-          <p className={`text-3xl font-black ${isDark ? 'text-red-400' : 'text-red-600'}`}>{(leaveTypes || []).filter((l) => l.category === 'UNPAID').length}</p>
-          <p className={`text-xs font-bold mt-1 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>بدون حقوق</p>
-        </div>
-        <div className={`rounded-xl p-4 text-center border shadow-sm ${isDark ? 'bg-blue-900/20 border-blue-700/50' : 'bg-blue-50 border-blue-200'}`}>
-          <p className={`text-3xl font-black ${isDark ? 'text-blue-400' : 'text-blue-600'}`}>{(leaveTypes || []).filter((l) => l.category === 'SICK').length}</p>
-          <p className={`text-xs font-bold mt-1 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>استعلاجی</p>
-        </div>
-      </div>
-
-      {/* Grouped List */}
-      <div className="space-y-6">
-        {Object.entries(categoryConfig).map(([catKey, config]) => {
-          const items = groupedLeaveTypes[catKey];
-          if (!items || items.length === 0) return null;
-
-          return (
-            <div key={catKey} className={`bg-gradient-to-br ${config.gradient} rounded-2xl p-6 border ${config.borderColor} shadow-sm`}>
-              <div className={`flex items-center justify-between mb-5 pb-3 border-b ${isDark ? 'border-gray-700/50' : 'border-gray-300/50'}`}>
-                <div className="flex items-center gap-3">
-                  <span className="text-3xl drop-shadow-sm">{config.icon}</span>
-                  <div>
-                    <h4 className={`font-black text-lg ${config.textColor}`}>{config.name}</h4>
-                    <p className={`text-xs font-bold mt-0.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>{items.length} نوع مرخصی</p>
-                  </div>
+          <div
+            className={`sticky bottom-0 z-20 px-5 py-3.5 border-t backdrop-blur-md flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ${
+              isDark
+                ? 'bg-tactical-surface2/95 border-slate-400/20'
+                : 'bg-tactical-lightSurface/95 border-slate-900/15'
+            }`}
+          >
+            <div aria-live="polite" className="flex items-center min-h-[34px]">
+              {updateError ? (
+                <div
+                  className={`inline-flex items-center gap-2 px-3 py-1 border-r-4 border text-xs font-bold ${
+                    isDark
+                      ? 'bg-tactical-danger/15 border-tactical-danger/40 border-r-tactical-danger text-tactical-danger'
+                      : 'bg-red-50 border-red-300 border-r-red-600 text-red-800'
+                  }`}
+                >
+                  <FaExclamationTriangle className="shrink-0" />
+                  <span>{updateError}</span>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                {items.map((leaveType) => (
-                  <div key={leaveType.id} className={`rounded-xl p-5 border transition-all hover:-translate-y-1 hover:shadow-lg ${isDark ? 'bg-gray-800/90 border-gray-700 hover:border-gray-500' : 'bg-white border-gray-200 hover:border-gray-400 shadow-sm'}`}>
-                    <div className="flex items-start gap-4 mb-5">
-                      <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold text-xl shadow-md shrink-0" style={{ backgroundColor: leaveType.color_hex, boxShadow: `0 4px 10px ${leaveType.color_hex}40` }}>
-                        {leaveType.name?.[0]}
-                      </div>
-                      <div className="flex-1 min-w-0 pt-1">
-                        <h5 className={`font-black text-lg truncate ${isDark ? 'text-white' : 'text-gray-800'}`}>{leaveType.name}</h5>
-                        <p className={`text-xs font-mono mt-0.5 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>{leaveType.key}</p>
-                      </div>
-                    </div>
-
-                    <div className="space-y-3 mb-5">
-                      <div className="flex items-center justify-between text-sm">
-                        <span className={`font-bold ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>حداکثر در سال:</span>
-                        <span className={`font-black ${isDark ? 'text-white' : 'text-gray-800'}`}>{leaveType.max_days_per_year > 0 ? `${leaveType.max_days_per_year} روز` : '∞ نامحدود'}</span>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {leaveType.requires_approval && (
-                          <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border shadow-sm ${isDark ? 'bg-yellow-900/30 text-yellow-400 border-yellow-700/50' : 'bg-yellow-50 text-yellow-700 border-yellow-200'}`}>✅ نیاز به تایید</span>
-                        )}
-                        {leaveType.requires_document && (
-                          <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border shadow-sm ${isDark ? 'bg-purple-900/30 text-purple-400 border-purple-700/50' : 'bg-purple-50 text-purple-700 border-purple-200'}`}>📄 نیاز به مدرک</span>
-                        )}
-                      </div>
-                    </div>
-
-                    {leaveType.description && (
-                      <div className={`rounded-lg p-3 mb-5 ${isDark ? 'bg-gray-700/50 text-gray-300' : 'bg-gray-50 text-gray-600'}`}>
-                        <p className="text-xs font-medium leading-relaxed line-clamp-2">{leaveType.description}</p>
-                      </div>
-                    )}
-
-                    <div className={`flex gap-2 pt-4 border-t ${isDark ? 'border-gray-700' : 'border-gray-200'}`}>
-                      <button onClick={() => handleEdit(leaveType)} className={`flex-1 px-3 py-2.5 rounded-xl text-sm font-bold transition shadow-sm ${isDark ? 'bg-gray-700 hover:bg-gray-600 text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-800'}`}>✏️ ویرایش</button>
-                      <button onClick={() => handleDelete(leaveType.id, leaveType.name)} className="bg-red-600/90 hover:bg-red-600 text-white px-4 py-2.5 rounded-xl text-sm font-bold transition shadow-sm">🗑️</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              ) : (
+                <span className={`text-xs font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                  {editingId
+                    ? 'تأیید و ثبت تغییرات نوع مرخصی'
+                    : 'تأیید و افزودن نوع مرخصی به سامانه'}
+                </span>
+              )}
             </div>
-          );
-        })}
-      </div>
 
-      {filteredLeaveTypes.length === 0 && (
-        <div className={`rounded-2xl p-12 text-center border-2 border-dashed ${isDark ? 'bg-gray-800/50 border-gray-700' : 'bg-gray-50 border-gray-300'}`}>
-          <div className="text-6xl mb-4 opacity-50">🏖️</div>
-          <p className={`text-xl font-bold mb-2 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>{searchTerm ? 'نتیجه‌ای یافت نشد' : 'هیچ نوع مرخصی تعریف نشده'}</p>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={closeForm}
+                disabled={isSubmitting}
+                className={`min-h-[40px] px-4 py-2 text-xs font-bold border rounded-sm ${
+                  isDark
+                    ? 'bg-tactical-canvas hover:bg-tactical-hover text-slate-300 border-slate-400/20'
+                    : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-900/15'
+                }`}
+              >
+                انصراف
+              </button>
+              <button
+                type="submit"
+                form="leave-type-form"
+                disabled={isSubmitting}
+                className={`min-h-[40px] px-6 py-2 text-xs font-black rounded-sm border inline-flex items-center gap-2 disabled:opacity-50 ${
+                  isDark
+                    ? 'bg-tactical-cyan hover:bg-sky-300 text-slate-950 border-tactical-cyan'
+                    : 'bg-brand-700 hover:bg-brand-900 text-white border-brand-900'
+                }`}
+              >
+                <FaSave />
+                <span>
+                  {isSubmitting
+                    ? 'در حال ثبت...'
+                    : editingId
+                    ? 'ذخیره تغییرات'
+                    : 'ثبت نوع مرخصی'}
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
-      <div className={`rounded-xl p-6 border flex items-start gap-3 ${isDark ? 'bg-blue-900/20 border-blue-700/50' : 'bg-blue-50 border-blue-200'}`}>
-        <span className="text-2xl mt-0.5 opacity-80">ℹ️</span>
-        <div>
-          <h4 className={`font-black mb-1 ${isDark ? 'text-blue-400' : 'text-blue-700'}`}>راهنما</h4>
-          <p className={`text-sm font-medium leading-relaxed ${isDark ? 'text-blue-200' : 'text-blue-900/80'}`}>
-            انواع مرخصی برای مدیریت درخواست‌های مرخصی کارکنان استفاده می‌شود. هر نوع مرخصی می‌تواند سقف روزانه، نیاز به تایید مدیر و نیاز به مدرک داشته باشد. رنگ انتخابی در تقویم و گزارش‌ها نمایش داده می‌شود.
+      {updateSuccess && !showForm && (
+        <div
+          aria-live="polite"
+          className={`px-4 py-3 border-r-4 border text-xs font-bold flex items-center gap-2.5 ${
+            isDark
+              ? 'bg-tactical-emerald/15 border-tactical-emerald/40 border-r-tactical-emerald text-tactical-emerald'
+              : 'bg-emerald-50 border-emerald-300 border-r-emerald-600 text-emerald-800'
+          }`}
+        >
+          <FaCheckCircle />
+          <span>فهرست انواع مرخصی با موفقیت به‌روزرسانی شد.</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div
+          className={`p-4 border rounded-sm ${
+            isDark
+              ? 'bg-tactical-surface2 border-slate-400/15'
+              : 'bg-tactical-lightCanvas border-slate-900/15'
+          }`}
+        >
+          <span className={`block text-xs font-bold mb-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+            کل انواع مرخصی
+          </span>
+          <span className="text-2xl font-black">{formatPersianDigits(leaveTypes.length)}</span>
+        </div>
+
+        <div
+          className={`p-4 border-r-4 border rounded-sm ${
+            isDark
+              ? 'bg-tactical-surface2 border-slate-400/15 border-r-tactical-emerald'
+              : 'bg-tactical-lightCanvas border-slate-900/15 border-r-emerald-600'
+          }`}
+        >
+          <span className={`block text-xs font-bold mb-1 ${isDark ? 'text-tactical-emerald' : 'text-emerald-700'}`}>
+            مرخصی با حقوق
+          </span>
+          <span className="text-2xl font-black">
+            {formatPersianDigits(leaveTypes.filter((l) => l.category === 'PAID').length)}
+          </span>
+        </div>
+
+        <div
+          className={`p-4 border-r-4 border rounded-sm ${
+            isDark
+              ? 'bg-tactical-surface2 border-slate-400/15 border-r-tactical-danger'
+              : 'bg-tactical-lightCanvas border-slate-900/15 border-r-red-600'
+          }`}
+        >
+          <span className={`block text-xs font-bold mb-1 ${isDark ? 'text-tactical-danger' : 'text-red-700'}`}>
+            مرخصی بدون حقوق
+          </span>
+          <span className="text-2xl font-black">
+            {formatPersianDigits(leaveTypes.filter((l) => l.category === 'UNPAID').length)}
+          </span>
+        </div>
+
+        <div
+          className={`p-4 border-r-4 border rounded-sm ${
+            isDark
+              ? 'bg-tactical-surface2 border-slate-400/15 border-r-tactical-cyan'
+              : 'bg-tactical-lightCanvas border-slate-900/15 border-r-brand-700'
+          }`}
+        >
+          <span className={`block text-xs font-bold mb-1 ${isDark ? 'text-tactical-cyan' : 'text-brand-700'}`}>
+            مرخصی استعلاجی
+          </span>
+          <span className="text-2xl font-black">
+            {formatPersianDigits(leaveTypes.filter((l) => l.category === 'SICK').length)}
+          </span>
+        </div>
+      </div>
+
+      <div className="relative">
+        <label htmlFor="leave-types-search" className="sr-only">
+          جستجو در انواع مرخصی
+        </label>
+        <FaSearch
+          className={`absolute right-3.5 top-1/2 -translate-y-1/2 text-xs pointer-events-none ${
+            isDark ? 'text-slate-400' : 'text-slate-500'
+          }`}
+        />
+        <input
+          id="leave-types-search"
+          type="text"
+          placeholder="جستجو بر اساس عنوان مرخصی، شناسه یا توضیحات..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className={`w-full min-h-[42px] pr-10 pl-10 py-2.5 text-sm border rounded-sm focus:outline-none focus:ring-1 ${
+            isDark
+              ? 'bg-tactical-canvas text-slate-100 border-slate-400/20 focus:border-tactical-cyan focus:ring-tactical-cyan/40 placeholder-slate-500'
+              : 'bg-tactical-lightCanvas text-slate-900 border-slate-900/20 focus:border-brand-700 focus:ring-brand-700/30 placeholder-slate-400'
+          }`}
+        />
+        {searchTerm && (
+          <button
+            type="button"
+            aria-label="پاک کردن متن جستجو"
+            onClick={() => setSearchTerm('')}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-xs opacity-60 hover:opacity-100"
+          >
+            <FaTimes />
+          </button>
+        )}
+      </div>
+
+      {filteredLeaveTypes.length === 0 ? (
+        <div
+          className={`p-10 border border-dashed text-center space-y-3 ${
+            isDark
+              ? 'bg-tactical-canvas/60 border-slate-400/20 text-slate-400'
+              : 'bg-tactical-lightCanvas border-slate-900/20 text-slate-600'
+          }`}
+        >
+          <FaUmbrellaBeach className="text-3xl mx-auto opacity-50" />
+          <p className="text-sm font-black">
+            {searchTerm ? 'نوع مرخصی مطابق با جستجوی شما یافت نشد' : 'هیچ نوع مرخصی تعریف نشده است'}
           </p>
         </div>
+      ) : (
+        <div className="space-y-6">
+          {Object.entries(CATEGORY_CONFIG).map(([catKey, config]) => {
+            const items = groupedLeaveTypes[catKey];
+            if (!items || items.length === 0) return null;
+
+            return (
+              <div
+                key={catKey}
+                className={`p-5 border space-y-4 ${
+                  isDark
+                    ? 'bg-tactical-surface2/70 border-slate-400/15'
+                    : 'bg-tactical-lightCanvas border-slate-900/15'
+                }`}
+              >
+                <div
+                  className={`pb-3 border-b flex items-center justify-between ${
+                    isDark ? 'border-slate-400/15' : 'border-slate-900/15'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: config.accent }}
+                    />
+                    <h3 className="font-black text-sm sm:text-base">{config.name}</h3>
+                  </div>
+                  <span className={`text-xs font-bold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                    {formatPersianDigits(items.length)} مورد
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {items.map((leaveType) => (
+                    <article
+                      key={leaveType.id}
+                      className={`p-4 border rounded-sm flex flex-col justify-between gap-4 ${
+                        isDark
+                          ? 'bg-tactical-surface1 border-slate-400/15'
+                          : 'bg-white border-slate-900/15 shadow-sm'
+                      }`}
+                      style={{
+                        borderTopWidth: '3px',
+                        borderTopColor: leaveType.color_hex || config.accent,
+                      }}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start gap-3">
+                          <div
+                            className="w-10 h-10 rounded-sm flex items-center justify-center text-white font-black text-base shrink-0"
+                            style={{ backgroundColor: leaveType.color_hex || config.accent }}
+                          >
+                            {leaveType.name?.[0] || 'م'}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h4 className="font-black text-sm truncate">{leaveType.name}</h4>
+                            <span
+                              className={`text-[11px] block truncate ${
+                                isDark ? 'text-slate-400' : 'text-slate-500'
+                              }`}
+                            >
+                              شناسه: {leaveType.key}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div
+                          className={`p-2.5 border flex items-center justify-between text-xs ${
+                            isDark
+                              ? 'bg-tactical-canvas border-slate-400/15'
+                              : 'bg-tactical-lightCanvas border-slate-900/10'
+                          }`}
+                        >
+                          <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>
+                            سقف سهمیه سالانه:
+                          </span>
+                          <strong className="font-black">
+                            {leaveType.max_days_per_year > 0
+                              ? `${formatPersianDigits(leaveType.max_days_per_year)} روز`
+                              : 'نامحدود'}
+                          </strong>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {leaveType.requires_approval && (
+                            <span
+                              className={`px-2 py-0.5 border rounded-sm text-[11px] font-bold ${
+                                isDark
+                                  ? 'bg-tactical-amber/15 border-tactical-amber/40 text-tactical-amber'
+                                  : 'bg-amber-50 border-amber-300 text-amber-800'
+                              }`}
+                            >
+                              نیاز به تأیید مدیر
+                            </span>
+                          )}
+                          {leaveType.requires_document && (
+                            <span
+                              className={`px-2 py-0.5 border rounded-sm text-[11px] font-bold ${
+                                isDark
+                                  ? 'bg-tactical-cyan/15 border-tactical-cyan/40 text-tactical-cyan'
+                                  : 'bg-sky-50 border-sky-300 text-sky-800'
+                              }`}
+                            >
+                              نیاز به مدرک
+                            </span>
+                          )}
+                        </div>
+
+                        {leaveType.description && (
+                          <p
+                            className={`text-xs leading-relaxed line-clamp-2 ${
+                              isDark ? 'text-slate-400' : 'text-slate-600'
+                            }`}
+                          >
+                            {leaveType.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <div
+                        className={`pt-3 border-t flex flex-wrap items-center justify-end gap-2 ${
+                          isDark ? 'border-slate-400/15' : 'border-slate-900/10'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(leaveType)}
+                          className={`min-h-[34px] px-3 py-1 border rounded-sm text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+                            isDark
+                              ? 'bg-tactical-canvas hover:bg-tactical-hover text-tactical-cyan border-slate-400/20'
+                              : 'bg-tactical-lightCanvas hover:bg-slate-200 text-brand-700 border-slate-900/15'
+                          }`}
+                        >
+                          <FaEdit />
+                          <span>ویرایش</span>
+                        </button>
+
+                        {deleteConfirmId === leaveType.id ? (
+                          <div
+                            className={`flex items-center gap-1 p-1 border rounded-sm ${
+                              isDark
+                                ? 'bg-tactical-danger/10 border-tactical-danger/40'
+                                : 'bg-red-50 border-red-300'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              disabled={isSubmitting}
+                              onClick={() => handleConfirmDelete(leaveType.id)}
+                              className="px-2.5 py-1 bg-tactical-danger text-white text-[11px] font-black rounded-sm"
+                            >
+                              غیرفعال شود
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteConfirmId(null)}
+                              className={`px-2 py-1 text-[11px] font-bold rounded-sm border ${
+                                isDark
+                                  ? 'bg-tactical-surface1 text-slate-300 border-slate-400/20'
+                                  : 'bg-white text-slate-700 border-slate-300'
+                              }`}
+                            >
+                              لغو
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirmId(leaveType.id)}
+                            className={`min-h-[34px] px-3 py-1 border rounded-sm text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+                              isDark
+                                ? 'bg-tactical-danger/10 hover:bg-tactical-danger/20 text-tactical-danger border-tactical-danger/35'
+                                : 'bg-red-50 hover:bg-red-100 text-red-700 border-red-300'
+                            }`}
+                          >
+                            <FaTrash />
+                            <span>غیرفعال‌سازی</span>
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div
+        className={`px-4 py-3.5 border-r-4 border flex items-start gap-3 text-xs leading-relaxed ${
+          isDark
+            ? 'bg-tactical-cyan/5 border-slate-400/15 border-r-tactical-cyan text-slate-300'
+            : 'bg-brand-50 border-slate-900/15 border-r-brand-700 text-slate-700'
+        }`}
+      >
+        <FaInfoCircle className={`text-base shrink-0 mt-0.5 ${isDark ? 'text-tactical-cyan' : 'text-brand-700'}`} />
+        <p>
+          <strong className="font-black">راهنمای پیکربندی:</strong> هر نوع مرخصی می‌تواند سقف سالانه، الزام تأیید مدیر و الزام پیوست مدرک داشته باشد. رنگ انتخابی برای تفکیک بصری در تقویم و کارتابل مرخصی‌ها استفاده می‌شود.
+        </p>
       </div>
     </div>
   );
