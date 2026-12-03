@@ -1,27 +1,54 @@
-// src/components/admin/FormattedInfoField.jsx
 import React from 'react';
+import { useSelector } from 'react-redux';
 import { formatNumberPersian } from '../../utils/numberUtils';
 
-const FormattedInfoField = ({ label, value, isNumber = false, isCurrency = false }) => {
+const formatPersianDigits = (value) => {
+  if (value === null || value === undefined || value === '') return '-';
+  return String(value).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[digit]);
+};
+
+const FormattedInfoField = ({
+  label,
+  value,
+  isNumber = false,
+  isCurrency = false,
+  isDark: isDarkProp,
+}) => {
+  const reduxMode = useSelector((state) => state.theme?.mode || 'dark');
+  const isDark = typeof isDarkProp === 'boolean' ? isDarkProp : reduxMode === 'dark';
+
   const renderValue = () => {
     if (!value && value !== 0) return '-';
-    
+
     if (isNumber || isCurrency) {
       const formatted = formatNumberPersian(value);
       return (
         <>
-          {formatted} {isCurrency && <span className="text-[9px] text-gray-400">ریال</span>}
+          <span>{formatted}</span>
+          {isCurrency && (
+            <span className={`text-[11px] mr-1 font-bold ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              ریال
+            </span>
+          )}
         </>
       );
     }
-    
-    return value;
+
+    return formatPersianDigits(value);
   };
 
   return (
-    <div className="mb-2">
-      <label className="block text-[10px] text-gray-500 mb-0.5">{label}</label>
-      <div className={`text-sm font-medium text-gray-900 border-b border-gray-100 pb-1 ${isNumber || isCurrency ? 'font-mono' : ''}`}>
+    <div
+      className={`p-3 border ${
+        isDark
+          ? 'bg-tactical-canvas border-slate-400/15'
+          : 'bg-white border-slate-900/10'
+      }`}
+    >
+      <span className={`block text-[11px] mb-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+        {label}
+      </span>
+      <div className="text-sm font-black">
         {renderValue()}
       </div>
     </div>

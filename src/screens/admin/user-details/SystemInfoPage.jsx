@@ -1,22 +1,33 @@
-// src/screens/admin/user-details/SystemInfoPage.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { updateUser, fetchUserDetail } from '../../../features/admin/usersSlice';
-import { FaUserShield, FaSave, FaArrowRight, FaInfoCircle, FaExclamationTriangle } from 'react-icons/fa';
+import toast from 'react-hot-toast';
+import { updateUser, fetchUserDetail, resetUpdateStatus } from '../../../features/admin/usersSlice';
+import {
+  FaUserShield,
+  FaSave,
+  FaArrowRight,
+  FaInfoCircle,
+  FaExclamationTriangle,
+  FaCheckCircle,
+  FaShieldAlt,
+  FaLock,
+  FaUnlockAlt,
+  FaIdCard,
+} from 'react-icons/fa';
 
 const SystemInfoPage = () => {
   const { userId } = useParams();
   const navigate = useNavigate();
   const dispatch = useDispatch();
-  
-  // انتخاب دقیق از Redux برای جلوگیری از رندرهای اضافی
+  const errorAlertRef = useRef(null);
+
   const user = useSelector((state) => state.admin.users.selectedUser);
   const loading = useSelector((state) => state.admin.users.loading);
   const updateStatus = useSelector((state) => state.admin.users.updateStatus);
-  
-  const mode = useSelector((state) => state.theme?.mode || "dark");
-  const isDark = mode === "dark";
+
+  const mode = useSelector((state) => state.theme?.mode || 'dark');
+  const isDark = mode === 'dark';
 
   const userLoading = typeof loading === 'object' ? loading?.userDetail : loading;
   const isUpdating = updateStatus?.loading || false;
@@ -24,7 +35,6 @@ const SystemInfoPage = () => {
   const updateError = updateStatus?.error || null;
 
   const [formData, setFormData] = useState({
-    username: '',
     first_name: '',
     last_name: '',
     email: '',
@@ -32,38 +42,58 @@ const SystemInfoPage = () => {
     is_admin: false,
   });
 
-  // استیتی برای جلوگیری از بازنویسی فرم هنگام تایپ کردن کاربر
   const [isFormInitialized, setIsFormInitialized] = useState(false);
 
-  // ریست کردن وضعیت مقداردهی در صورت تغییر کاربر (تغییر URL)
   useEffect(() => {
     setIsFormInitialized(false);
-  }, [userId]);
+    dispatch(resetUpdateStatus());
+  }, [userId, dispatch]);
 
-  // فچ کردن اطلاعات کاربر در صورت نیاز
   useEffect(() => {
-    if (!user || user.id !== parseInt(userId)) {
+    if (!user || user.id !== parseInt(userId, 10)) {
       dispatch(fetchUserDetail(userId));
     }
   }, [dispatch, userId, user]);
 
-  // مقداردهی اولیه فرم فقط برای یک بار (حل مشکل پریدن تیک و تکست‌ها)
   useEffect(() => {
-    if (user && user.id === parseInt(userId) && !isFormInitialized) {
+    if (user && user.id === parseInt(userId, 10) && !isFormInitialized) {
       setFormData({
-        username: user.username || '',
         first_name: user.first_name || '',
         last_name: user.last_name || '',
         email: user.email || '',
         phone_number: user.profile?.phone_number || '',
-        is_admin: user.is_superuser || false,
+        is_admin: Boolean(user.is_admin ?? user.is_staff),
       });
       setIsFormInitialized(true);
     }
   }, [user, userId, isFormInitialized]);
 
+  useEffect(() => {
+    if (updateSuccess) {
+      toast.success('تغییرات اطلاعات سیستمی با موفقیت ثبت و ذخیره شد.', {
+        id: 'system-info-update-success',
+        duration: 4000,
+      });
+    }
+  }, [updateSuccess]);
+
+  useEffect(() => {
+    if (updateError) {
+      toast.error(updateError, {
+        id: 'system-info-update-error',
+        duration: 5000,
+      });
+      if (errorAlertRef.current) {
+        errorAlertRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  }, [updateError]);
+
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
+    if (updateSuccess || updateError) {
+      dispatch(resetUpdateStatus());
+    }
     setFormData((prev) => ({
       ...prev,
       [name]: type === 'checkbox' ? checked : value,
@@ -73,7 +103,6 @@ const SystemInfoPage = () => {
   const handleSubmit = (e) => {
     e.preventDefault();
     const payload = {
-      username: formData.username,
       first_name: formData.first_name,
       last_name: formData.last_name,
       email: formData.email,
@@ -83,255 +112,515 @@ const SystemInfoPage = () => {
     dispatch(updateUser({ userId: user.id, data: payload }));
   };
 
+  const formatPersianDigits = (value) => {
+    if (value === null || value === undefined) return '';
+    return String(value).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[digit]);
+  };
+
   if (userLoading) {
     return (
-      <div className={`min-h-[60vh] flex items-center justify-center ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-          <div className={`text-lg font-bold ${isDark ? 'text-white' : 'text-gray-800'}`}>در حال لود اطلاعات سیستمی...</div>
+      <div
+        dir="rtl"
+        className={`min-h-[75vh] flex items-center justify-center p-4 ${
+          isDark ? 'bg-tactical-canvas tactical-grid-dark' : 'bg-tactical-lightCanvas tactical-grid-light'
+        }`}
+      >
+        <div
+          className={`px-8 py-6 border flex flex-col items-center gap-4 ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 text-slate-200'
+              : 'bg-tactical-lightSurface border-slate-900/15 text-slate-800'
+          }`}
+        >
+          <div
+            className={`w-8 h-8 border-2 border-t-transparent rounded-full animate-spin ${
+              isDark ? 'border-tactical-cyan' : 'border-brand-700'
+            }`}
+          />
+          <div className="text-xs font-bold tracking-wide">
+            در حال فراخوانی پرونده سیستمی کاربر...
+          </div>
         </div>
       </div>
     );
   }
 
-  if (!user) return <div className={`text-center py-10 font-bold ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>کاربر یافت نشد</div>;
+  if (!user) {
+    return (
+      <div
+        dir="rtl"
+        className={`min-h-[65vh] flex items-center justify-center p-4 ${
+          isDark ? 'bg-tactical-canvas tactical-grid-dark' : 'bg-tactical-lightCanvas tactical-grid-light'
+        }`}
+      >
+        <div
+          className={`px-6 py-4 border-r-4 border text-sm font-bold ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 border-r-tactical-danger text-tactical-danger'
+              : 'bg-tactical-lightSurface border-slate-900/15 border-r-red-600 text-red-700'
+          }`}
+        >
+          خطای ۴۰۴ — پرونده کاربر در سامانه یافت نشد
+        </div>
+      </div>
+    );
+  }
+
+  const inputBaseClass = `w-full min-h-[42px] px-3.5 py-2.5 text-sm border rounded-sm transition-colors focus:outline-none focus:ring-1 ${
+    isDark
+      ? 'bg-tactical-canvas text-slate-100 border-slate-400/20 focus:border-tactical-cyan focus:ring-tactical-cyan/40 placeholder-slate-500'
+      : 'bg-tactical-lightCanvas text-slate-900 border-slate-900/20 focus:border-brand-700 focus:ring-brand-700/30 placeholder-slate-400'
+  }`;
+
+  const labelClass = `block mb-1.5 text-xs font-bold ${
+    isDark ? 'text-slate-300' : 'text-slate-700'
+  }`;
 
   return (
-    <div className={`min-h-[80vh] p-4 md:p-8 transition-colors duration-300 ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
-      <div className="max-w-4xl mx-auto w-full">
-        
-        {/* 📍 مسیرنما (Breadcrumbs) */}
-        <nav className={`flex text-xs sm:text-sm mb-6 p-4 rounded-xl border shadow-sm transition-colors ${
-          isDark ? 'bg-gray-800 border-gray-700 text-gray-400' : 'bg-white border-gray-200 text-gray-500'
-        }`}>
-          <ol className="flex items-center space-x-2 space-x-reverse min-w-0 overflow-hidden">
-            <li className="whitespace-nowrap">
-              <Link to="/admin/users" className={`font-bold transition-colors ${isDark ? 'hover:text-white' : 'hover:text-blue-600'}`}>
-                👥 لیست کاربران
-              </Link>
-            </li>
-            <li className="shrink-0"><span className="mx-1 sm:mx-2 opacity-50">/</span></li>
-            <li className="truncate">
-              <Link to={`/admin/users/${userId}`} className={`font-bold transition-colors truncate block ${isDark ? 'hover:text-white' : 'hover:text-blue-600'}`}>
-                داشبورد {user.first_name} {user.last_name}
-              </Link>
-            </li>
-            <li className="shrink-0"><span className="mx-1 sm:mx-2 opacity-50">/</span></li>
-            <li className="text-blue-500 font-black whitespace-nowrap">اطلاعات سیستمی</li>
-          </ol>
-        </nav>
-
-        {/* محتوای اصلی فرم با بردر سازمانی */}
-        <div className={`p-6 md:p-8 rounded-2xl border-2 shadow-2xl transition-all duration-300 ${
-          isDark ? 'bg-gray-800/80 border-blue-700' : 'bg-white border-blue-600'
-        }`}>
-          
-          {/* هدر */}
-          <div className={`flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 pb-5 border-b ${
-            isDark ? 'border-gray-700' : 'border-gray-200'
-          }`}>
-            <h2 className={`text-2xl md:text-3xl font-black flex items-center gap-3 ${isDark ? 'text-white' : 'text-gray-800'}`}>
-              <span className="text-blue-500 text-3xl"><FaUserShield /></span> اطلاعات سیستمی
-            </h2>
-            <button
-              type="button"
-              onClick={() => navigate(`/admin/users/${userId}`)}
-              className={`shrink-0 flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold transition-all shadow-sm ${
-                isDark ? 'bg-gray-700 hover:bg-gray-600 text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-800'
+    <div
+      dir="rtl"
+      className={`min-h-screen pt-6 pb-24 px-4 md:px-8 transition-colors duration-200 ${
+        isDark
+          ? 'bg-tactical-canvas tactical-grid-dark text-slate-200'
+          : 'bg-tactical-lightCanvas tactical-grid-light text-slate-900'
+      }`}
+    >
+      <div className="max-w-5xl mx-auto space-y-4">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border text-xs ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 text-slate-400'
+              : 'bg-tactical-lightSurface border-slate-900/15 text-slate-600'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`inline-block w-2 h-2 rounded-full ${
+                formData.is_admin
+                  ? isDark
+                    ? 'bg-tactical-amber animate-pulse'
+                    : 'bg-amber-600 animate-pulse'
+                  : isDark
+                  ? 'bg-tactical-cyan'
+                  : 'bg-brand-700'
               }`}
-            >
-              <FaArrowRight /> بازگشت
-            </button>
+            />
+            <span className="font-bold">واحد کنترل هویت و سطوح دسترسی سامانه</span>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            
-            {/* پیام‌های خطا و موفقیت */}
-            {updateSuccess && (
-              <div className={`rounded-xl p-4 border font-bold flex items-center gap-2 ${
-                isDark ? 'bg-green-900/20 border-green-700 text-green-400' : 'bg-green-50 border-green-300 text-green-700'
-              }`}>
-                <span>✅</span> اطلاعات با موفقیت ذخیره شد.
-              </div>
-            )}
+          <div className="flex items-center gap-3 font-medium">
+            <span>شناسه سیستمی: {formatPersianDigits(user.id)}</span>
+            <span className="opacity-35">|</span>
+            <span>
+              وضعیت مجوز:{' '}
+              <strong
+                className={
+                  formData.is_admin
+                    ? isDark
+                      ? 'text-tactical-amber'
+                      : 'text-amber-700'
+                    : isDark
+                    ? 'text-tactical-cyan'
+                    : 'text-brand-700'
+                }
+              >
+                {formData.is_admin ? 'مدیر سیستم (دسترسی پنل مدیریت)' : 'کاربر عملیاتی (عادی)'}
+              </strong>
+            </span>
+          </div>
+        </div>
 
-            {updateError && (
-              <div className={`rounded-xl p-4 border font-bold flex items-center gap-2 ${
-                isDark ? 'bg-red-900/20 border-red-700 text-red-400' : 'bg-red-50 border-red-300 text-red-700'
-              }`}>
-                <span>❌</span> {updateError}
-              </div>
-            )}
-
-            {/* نام کاربری و ایمیل */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className={`block mb-2 font-bold text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-                  نام کاربری <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  name="username"
-                  value={formData.username}
-                  onChange={handleChange}
-                  required
-                  className={`w-full px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors ${
-                    isDark ? 'bg-gray-700 text-white border-gray-600' : 'bg-gray-50 text-gray-900 border-gray-300'
-                  }`}
-                />
-              </div>
-
-              <div>
-                <label className={`block mb-2 font-bold text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-                  ایمیل
-                </label>
-                <input
-                  type="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  className={`w-full px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors ${
-                    isDark ? 'bg-gray-700 text-white border-gray-600' : 'bg-gray-50 text-gray-900 border-gray-300'
-                  }`}
-                />
-              </div>
-            </div>
-
-            {/* نام و نام‌خانوادگی */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label className={`block mb-2 font-bold text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-                  نام
-                </label>
-                <input
-                  type="text"
-                  name="first_name"
-                  value={formData.first_name}
-                  onChange={handleChange}
-                  className={`w-full px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors ${
-                    isDark ? 'bg-gray-700 text-white border-gray-600' : 'bg-gray-50 text-gray-900 border-gray-300'
-                  }`}
-                />
-              </div>
-
-              <div>
-                <label className={`block mb-2 font-bold text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-                  نام‌خانوادگی
-                </label>
-                <input
-                  type="text"
-                  name="last_name"
-                  value={formData.last_name}
-                  onChange={handleChange}
-                  className={`w-full px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors ${
-                    isDark ? 'bg-gray-700 text-white border-gray-600' : 'bg-gray-50 text-gray-900 border-gray-300'
-                  }`}
-                />
-              </div>
-            </div>
-
-            {/* شماره موبایل */}
-            <div>
-              <label className={`block mb-2 font-bold text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-                شماره موبایل <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="tel"
-                name="phone_number"
-                value={formData.phone_number}
-                onChange={handleChange}
-                required
-                maxLength={11}
-                pattern="09[0-9]{9}"
-                placeholder="09123456789"
-                className={`w-full px-4 py-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors font-mono ${
-                  isDark ? 'bg-gray-700 text-white border-gray-600' : 'bg-gray-50 text-gray-900 border-gray-300'
+        <nav
+          aria-label="مسیر صفحه"
+          className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 border text-xs ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 text-slate-400'
+              : 'bg-tactical-lightSurface border-slate-900/15 text-slate-600'
+          }`}
+        >
+          <ol className="flex items-center gap-2 min-w-0 overflow-hidden">
+            <li className="shrink-0">
+              <Link
+                to="/admin/users"
+                className={`font-bold transition-colors ${
+                  isDark ? 'hover:text-tactical-cyan' : 'hover:text-brand-700'
                 }`}
-              />
-              <p className={`text-xs mt-2 font-medium ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>فرمت صحیح: 09xxxxxxxxx</p>
+              >
+                فهرست پرسنل
+              </Link>
+            </li>
+            <li className="opacity-40">/</li>
+            <li className="truncate">
+              <Link
+                to={`/admin/users/${userId}`}
+                className={`font-bold truncate block transition-colors ${
+                  isDark ? 'hover:text-tactical-cyan' : 'hover:text-brand-700'
+                }`}
+              >
+                پرونده {user.first_name} {user.last_name}
+              </Link>
+            </li>
+            <li className="opacity-40">/</li>
+            <li className={`font-black shrink-0 ${isDark ? 'text-tactical-cyan' : 'text-brand-700'}`}>
+              اطلاعات سیستمی
+            </li>
+          </ol>
+
+          <button
+            type="button"
+            onClick={() => navigate(`/admin/users/${userId}`)}
+            className={`shrink-0 inline-flex items-center gap-2 min-h-[36px] px-3.5 py-1.5 border rounded-sm text-xs font-bold transition-colors ${
+              isDark
+                ? 'bg-tactical-surface2 hover:bg-tactical-hover text-slate-200 border-slate-400/20'
+                : 'bg-tactical-lightElevated hover:bg-slate-200 text-slate-800 border-slate-900/15'
+            }`}
+          >
+            <FaArrowRight className="text-[11px]" />
+            <span>بازگشت به پرونده</span>
+          </button>
+        </nav>
+
+        <section
+          className={`relative border ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15'
+              : 'bg-tactical-lightSurface border-slate-900/15 shadow-sm'
+          }`}
+        >
+          <span
+            className={`pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 ${
+              isDark ? 'border-tactical-cyan' : 'border-brand-700'
+            }`}
+          />
+          <span
+            className={`pointer-events-none absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 ${
+              isDark ? 'border-tactical-cyan' : 'border-brand-700'
+            }`}
+          />
+
+          <div
+            className={`px-6 py-5 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+              isDark
+                ? 'bg-tactical-surface2 border-slate-400/15'
+                : 'bg-tactical-lightElevated/60 border-slate-900/15'
+            }`}
+          >
+            <div className="flex items-center gap-3.5">
+              <div
+                className={`w-10 h-10 border flex items-center justify-center shrink-0 ${
+                  isDark
+                    ? 'bg-tactical-canvas border-tactical-cyan/40 text-tactical-cyan'
+                    : 'bg-white border-brand-700/30 text-brand-700'
+                }`}
+              >
+                <FaIdCard className="text-lg" />
+              </div>
+              <div>
+                <h1 className="text-lg md:text-xl font-black">
+                  اطلاعات سیستمی و اعتبارسنجی حساب
+                </h1>
+                <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                  مدیریت مشخصات هویتی، راه‌های ارتباطی و مجوز دسترسی مدیر سیستم
+                </p>
+              </div>
             </div>
 
-            {/* سطح دسترسی - فقط ادمین */}
-            <div className={`rounded-xl p-6 border transition-colors ${
-              isDark ? 'bg-gradient-to-br from-purple-900/30 to-purple-800/10 border-purple-700/50' : 'bg-gradient-to-br from-purple-50 to-white border-purple-200 shadow-sm'
-            }`}>
-              <div className="flex items-center gap-3 mb-6">
-                <span className="text-3xl drop-shadow-md">👑</span>
-                <div>
-                  <h3 className={`font-black text-lg ${isDark ? 'text-white' : 'text-gray-900'}`}>سطح دسترسی مدیریتی</h3>
-                  <p className={`text-sm mt-0.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-                    دسترسی به پنل مدیریت کاربران و تنظیمات سیستم
-                  </p>
-                </div>
+            <div
+              className={`px-3 py-1.5 border text-xs font-bold self-start sm:self-center ${
+                isDark
+                  ? 'bg-tactical-canvas border-slate-400/20 text-slate-300'
+                  : 'bg-white border-slate-900/15 text-slate-700'
+              }`}
+            >
+              شماره پرونده: {formatPersianDigits(user.id)}
+            </div>
+          </div>
+
+          <form id="system-info-form" onSubmit={handleSubmit} className="p-6 md:p-8 space-y-8">
+            {updateError && (
+              <div
+                ref={errorAlertRef}
+                role="alert"
+                aria-live="assertive"
+                className={`px-4 py-3.5 border-r-4 border text-xs sm:text-sm font-bold flex items-center gap-3 ${
+                  isDark
+                    ? 'bg-tactical-danger/10 border-tactical-danger/30 border-r-tactical-danger text-tactical-danger'
+                    : 'bg-red-50 border-red-300 border-r-red-600 text-red-800'
+                }`}
+              >
+                <FaExclamationTriangle className="text-base shrink-0" />
+                <span>{updateError}</span>
+              </div>
+            )}
+
+            <div>
+              <div
+                className={`flex items-center justify-between pb-2.5 mb-5 border-b text-xs font-bold ${
+                  isDark ? 'border-slate-400/15 text-slate-400' : 'border-slate-900/15 text-slate-600'
+                }`}
+              >
+                <span>۰۱ | مشخصات هویتی و راه‌های ارتباطی</span>
+                <span className={isDark ? 'text-tactical-cyan' : 'text-brand-700'}>بخش اطلاعات پایه</span>
               </div>
 
-              <label className={`flex flex-col sm:flex-row items-start sm:items-center gap-4 cursor-pointer rounded-xl p-4 transition-colors border ${
-                isDark ? 'bg-gray-800/80 hover:bg-gray-700/80 border-gray-700' : 'bg-white hover:bg-gray-50 border-gray-200 shadow-sm'
-              }`}>
-                <input
-                  type="checkbox"
-                  name="is_admin"
-                  checked={formData.is_admin}
-                  onChange={handleChange}
-                  className="w-6 h-6 rounded cursor-pointer transition-colors focus:ring-2 text-purple-600 focus:ring-purple-500 border-gray-300 bg-white"
-                  style={isDark ? { borderColor: '#4B5563', backgroundColor: '#374151' } : {}}
-                />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div>
-                  <span className={`font-black text-lg flex items-center gap-2 ${isDark ? 'text-white' : 'text-gray-800'}`}>
-                    <FaUserShield className={isDark ? 'text-purple-400' : 'text-purple-600'} /> دسترسی مدیر سیستم
-                  </span>
-                  <p className={`text-sm mt-1 leading-relaxed ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
-                    امکان مدیریت کاربران، تخصیص سمت، مشاهده گزارش‌ها و دسترسی کامل به همه بخش‌های ادمین
+                  <label htmlFor="first_name" className={labelClass}>
+                    نام
+                  </label>
+                  <input
+                    id="first_name"
+                    type="text"
+                    name="first_name"
+                    value={formData.first_name}
+                    onChange={handleChange}
+                    placeholder="نام فرد را وارد کنید"
+                    className={inputBaseClass}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="last_name" className={labelClass}>
+                    نام خانوادگی
+                  </label>
+                  <input
+                    id="last_name"
+                    type="text"
+                    name="last_name"
+                    value={formData.last_name}
+                    onChange={handleChange}
+                    placeholder="نام خانوادگی را وارد کنید"
+                    className={inputBaseClass}
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="phone_number" className={labelClass}>
+                    شماره موبایل (احراز پیامکی) <span className="text-tactical-danger">*</span>
+                  </label>
+                  <input
+                    id="phone_number"
+                    type="tel"
+                    name="phone_number"
+                    dir="ltr"
+                    value={formData.phone_number}
+                    onChange={handleChange}
+                    required
+                    maxLength={11}
+                    pattern="09[0-9]{9}"
+                    placeholder="09123456789"
+                    className={`${inputBaseClass} text-left`}
+                  />
+                  <p className={`text-[11px] mt-1.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    الگوی صحیح: ۱۱ رقم با شروع ۰۹
                   </p>
                 </div>
-              </label>
 
-              {formData.is_admin && (
-                <div className={`mt-4 rounded-xl p-4 border flex items-start gap-3 animate-fade-in ${
-                  isDark ? 'bg-yellow-900/20 border-yellow-700/50 text-yellow-400' : 'bg-yellow-50 border-yellow-300 text-yellow-700'
-                }`}>
-                  <FaExclamationTriangle className="text-xl shrink-0 mt-0.5" />
-                  <span className="font-bold text-sm leading-relaxed">
-                    این کاربر هم‌اکنون به تمام بخش‌های مدیریتی سیستم دسترسی کامل دارد. لطفاً در اعطای این دسترسی دقت فرمایید.
+                <div>
+                  <label htmlFor="email" className={labelClass}>
+                    پست الکترونیک
+                  </label>
+                  <input
+                    id="email"
+                    type="email"
+                    name="email"
+                    dir="ltr"
+                    value={formData.email}
+                    onChange={handleChange}
+                    placeholder="نشانی ایمیل (اختیاری)"
+                    className={`${inputBaseClass} text-left`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div
+                className={`flex items-center justify-between pb-2.5 mb-5 border-b text-xs font-bold ${
+                  isDark ? 'border-slate-400/15 text-slate-400' : 'border-slate-900/15 text-slate-600'
+                }`}
+              >
+                <span>۰۲ | سطح دسترسی و مجوزهای امنیتی</span>
+                <span className={isDark ? 'text-tactical-amber' : 'text-amber-700'}>ماتریس مجوزها</span>
+              </div>
+
+              <div
+                className={`border p-5 transition-colors ${
+                  formData.is_admin
+                    ? isDark
+                      ? 'bg-tactical-amber/5 border-tactical-amber/40'
+                      : 'bg-amber-50/80 border-amber-400'
+                    : isDark
+                    ? 'bg-tactical-surface2 border-slate-400/15'
+                    : 'bg-tactical-lightCanvas border-slate-900/15'
+                }`}
+              >
+                <div
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-dashed ${
+                    isDark ? 'border-slate-400/20' : 'border-slate-900/20'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`w-9 h-9 border flex items-center justify-center shrink-0 ${
+                        formData.is_admin
+                          ? isDark
+                            ? 'bg-tactical-amber/15 border-tactical-amber/50 text-tactical-amber'
+                            : 'bg-amber-100 border-amber-400 text-amber-700'
+                          : isDark
+                          ? 'bg-tactical-canvas border-slate-400/20 text-slate-400'
+                          : 'bg-white border-slate-900/15 text-slate-600'
+                      }`}
+                    >
+                      <FaShieldAlt />
+                    </div>
+                    <div>
+                      <h2 className="font-black text-sm sm:text-base">
+                        سطح دسترسی مدیریتی
+                      </h2>
+                      <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                        دسترسی به پنل مدیریت کاربران و تنظیمات سیستم
+                      </p>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`px-2.5 py-1 border text-[11px] font-bold self-start sm:self-center ${
+                      formData.is_admin
+                        ? isDark
+                          ? 'bg-tactical-amber/15 border-tactical-amber/50 text-tactical-amber'
+                          : 'bg-amber-100 border-amber-400 text-amber-800'
+                        : isDark
+                        ? 'bg-tactical-canvas border-slate-400/20 text-slate-400'
+                        : 'bg-white border-slate-900/15 text-slate-600'
+                    }`}
+                  >
+                    {formData.is_admin ? 'وضعیت فعلی: دسترسی مدیر فعال' : 'وضعیت فعلی: کاربر عادی'}
                   </span>
                 </div>
+
+                <label
+                  className={`flex items-start gap-4 p-4 border cursor-pointer transition-colors ${
+                    isDark
+                      ? 'bg-tactical-canvas hover:bg-tactical-hover border-slate-400/20'
+                      : 'bg-white hover:bg-slate-50 border-slate-900/15'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    name="is_admin"
+                    checked={formData.is_admin}
+                    onChange={handleChange}
+                    className="mt-1 w-5 h-5 accent-amber-500 cursor-pointer shrink-0"
+                  />
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 font-black text-sm sm:text-base">
+                      {formData.is_admin ? (
+                        <FaUnlockAlt className={isDark ? 'text-tactical-amber text-sm' : 'text-amber-600 text-sm'} />
+                      ) : (
+                        <FaLock className="text-slate-400 text-sm" />
+                      )}
+                      <FaUserShield className={isDark ? 'text-tactical-cyan text-sm' : 'text-brand-700 text-sm'} />
+                      <span>دسترسی مدیر سیستم</span>
+                    </div>
+                    <p className={`text-xs sm:text-sm mt-1 leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                      امکان مدیریت کاربران، تخصیص سمت، مشاهده گزارش‌ها و دسترسی کامل به همه بخش‌های ادمین
+                    </p>
+                  </div>
+                </label>
+
+                {formData.is_admin && (
+                  <div
+                    className={`mt-4 px-4 py-3 border-r-4 border flex items-start gap-3 text-xs leading-relaxed ${
+                      isDark
+                        ? 'bg-tactical-amber/10 border-tactical-amber/30 border-r-tactical-amber text-tactical-amber'
+                        : 'bg-amber-50 border-amber-300 border-r-amber-600 text-amber-900'
+                    }`}
+                  >
+                    <FaExclamationTriangle className="text-sm shrink-0 mt-0.5" />
+                    <span className="font-bold">
+                      مجوز دسترسی به پنل مدیریت برای این کاربر فعال است. لطفاً در اعطای این سطح دسترسی دقت فرمایید.
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div
+              className={`px-4 py-3.5 border-r-4 border flex items-start gap-3 text-xs leading-relaxed ${
+                isDark
+                  ? 'bg-tactical-cyan/5 border-slate-400/15 border-r-tactical-cyan text-slate-300'
+                  : 'bg-brand-50 border-slate-900/15 border-r-brand-700 text-slate-700'
+              }`}
+            >
+              <FaInfoCircle className={`text-base shrink-0 mt-0.5 ${isDark ? 'text-tactical-cyan' : 'text-brand-700'}`} />
+              <p>
+                <strong className="font-black">پروتکل دسترسی:</strong> همه افراد ثبت‌شده در سیستم به‌صورت پیش‌فرض در نقش پرسنل عملیاتی قرار دارند. با فعال‌سازی گزینه «دسترسی مدیر سیستم»، مجوز ورود به پنل مدیریت برای این حساب باز می‌شود.
+              </p>
+            </div>
+          </form>
+
+          <div
+            className={`sticky bottom-0 z-20 px-6 py-4 border-t backdrop-blur-md flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ${
+              isDark
+                ? 'bg-tactical-surface2/95 border-slate-400/20'
+                : 'bg-tactical-lightSurface/95 border-slate-900/15 shadow-[0_-4px_12px_rgba(15,23,42,0.06)]'
+            }`}
+          >
+            <div aria-live="polite" className="flex items-center min-h-[36px]">
+              {updateSuccess ? (
+                <div
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 border-r-4 border text-xs font-bold ${
+                    isDark
+                      ? 'bg-tactical-emerald/15 border-tactical-emerald/40 border-r-tactical-emerald text-tactical-emerald'
+                      : 'bg-emerald-50 border-emerald-300 border-r-emerald-600 text-emerald-800'
+                  }`}
+                >
+                  <FaCheckCircle className="shrink-0 text-sm" />
+                  <span>تغییرات اطلاعات سیستمی با موفقیت ثبت و ذخیره شد.</span>
+                </div>
+              ) : updateError ? (
+                <div
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 border-r-4 border text-xs font-bold ${
+                    isDark
+                      ? 'bg-tactical-danger/15 border-tactical-danger/40 border-r-tactical-danger text-tactical-danger'
+                      : 'bg-red-50 border-red-300 border-r-red-600 text-red-800'
+                  }`}
+                >
+                  <FaExclamationTriangle className="shrink-0 text-sm" />
+                  <span>{updateError}</span>
+                </div>
+              ) : (
+                <span className={`text-xs font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                  تأیید و ثبت نهایی تغییرات در پایگاه داده سامانه
+                </span>
               )}
             </div>
 
-            {/* نکته مهم */}
-            <div className={`rounded-xl p-4 border flex items-start gap-3 ${
-              isDark ? 'bg-blue-900/20 border-blue-700/50' : 'bg-blue-50 border-blue-200'
-            }`}>
-              <FaInfoCircle className={`text-xl shrink-0 mt-0.5 ${isDark ? 'text-blue-400' : 'text-blue-600'}`} />
-              <p className={`text-sm leading-relaxed font-medium ${isDark ? 'text-blue-300' : 'text-blue-800'}`}>
-                <strong className="font-black">نکته:</strong> همه افراد ثبت شده در سیستم، به صورت پیش‌فرض نقش "کارمند/کارگر" دارند. 
-                تنها با فعال کردن تیک "دسترسی مدیر سیستم" قادر به ورود به پنل ادمین خواهند بود.
-              </p>
-            </div>
-
-            {/* دکمه ذخیره */}
-            <div className="flex justify-end gap-3 pt-6 border-t border-dashed mt-8 border-gray-500/30">
-              <button
-                type="submit"
-                disabled={isUpdating}
-                className="w-full sm:w-auto bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 disabled:opacity-50 disabled:cursor-not-allowed text-white px-8 py-3.5 rounded-xl font-bold transition-all shadow-lg flex items-center justify-center gap-2"
-              >
-                {isUpdating ? (
-                  <>
-                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    <span>در حال ذخیره...</span>
-                  </>
-                ) : (
-                  <>
-                    <FaSave className="text-lg" />
-                    <span>ذخیره تغییرات سیستمی</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-          </form>
-        </div>
+            <button
+              type="submit"
+              form="system-info-form"
+              disabled={isUpdating}
+              className={`w-full sm:w-auto min-h-[42px] px-7 py-2.5 text-sm font-black rounded-sm transition-colors flex items-center justify-center gap-2.5 border shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
+                isDark
+                  ? 'bg-tactical-cyan hover:bg-sky-300 text-slate-950 border-tactical-cyan'
+                  : 'bg-brand-700 hover:bg-brand-900 text-white border-brand-900'
+              }`}
+            >
+              {isUpdating ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                  <span>در حال ثبت تغییرات...</span>
+                </>
+              ) : (
+                <>
+                  <FaSave />
+                  <span>ذخیره تغییرات سیستمی</span>
+                </>
+              )}
+            </button>
+          </div>
+        </section>
       </div>
     </div>
   );

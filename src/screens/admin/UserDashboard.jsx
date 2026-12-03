@@ -1,243 +1,637 @@
-// src/screens/admin/UserDashboard.jsx
 import React, { useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { fetchUserDetail } from "../../features/admin/usersSlice";
-import { FaUser, FaBuilding, FaFileContract, FaMoneyBillWave, FaUmbrellaBeach, FaMapMarkerAlt, FaSitemap, FaArrowRight } from 'react-icons/fa';
+import { fetchUserDetail } from '../../features/admin/usersSlice';
+import { formatJalaliDate } from '../../utils/dateUtils';
+import {
+  FaUser,
+  FaBuilding,
+  FaFileContract,
+  FaMoneyBillWave,
+  FaUmbrellaBeach,
+  FaMapMarkerAlt,
+  FaSitemap,
+  FaArrowRight,
+  FaArrowLeft,
+  FaUserShield,
+  FaHardHat,
+  FaIdCard,
+  FaClipboardCheck,
+  FaExclamationTriangle,
+  FaPhoneAlt,
+  FaEnvelope,
+} from 'react-icons/fa';
 
-// دیکشنری‌های ترجمه مقادیر دیتابیس به فارسی
-const maritalDict = { SINGLE: 'مجرد', MARRIED: 'متأهل', OTHER: 'سایر' };
-const militaryDict = { DONE: 'پایان خدمت', EXEMPT: 'معاف', SERVING: 'در حال خدمت', NOT_APPLICABLE: 'مشمول نیست' };
-const eduDict = { ELEMENTARY: 'ابتدایی', MIDDLE: 'راهنمایی', DIPLOMA: 'دیپلم', ASSOCIATE: 'فوق‌دیپلم', BACHELOR: 'لیسانس', MASTER: 'فوق‌لیسانس', PHD: 'دکتری', OTHER: 'سایر' };
+const MARITAL_DICT = {
+  SINGLE: 'مجرد',
+  MARRIED: 'متأهل',
+  OTHER: 'سایر',
+};
+
+const MILITARY_DICT = {
+  DONE: 'پایان خدمت',
+  EXEMPT: 'معاف',
+  SERVING: 'در حال خدمت',
+  NOT_APPLICABLE: 'مشمول نیست',
+};
+
+const EDU_DICT = {
+  ELEMENTARY: 'پایان ابتدایی',
+  MIDDLE: 'پایان راهنمایی',
+  DIPLOMA: 'دیپلم',
+  ASSOCIATE: 'فوق‌دیپلم',
+  BACHELOR: 'لیسانس',
+  MASTER: 'فوق‌لیسانس',
+  PHD: 'دکتری',
+  OTHER: 'سایر',
+};
+
+const formatPersianDigits = (value) => {
+  if (value === null || value === undefined || value === '') return '';
+  return String(value).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[digit]);
+};
 
 const UserDashboard = () => {
   const { userId } = useParams();
   const navigate = useNavigate();
   const dispatch = useDispatch();
-  
-  const { selectedUser, loading = {} } = useSelector((state) => state.admin.users || {});
-  const userLoading = typeof loading === 'object' ? loading?.userDetail : loading;
 
-  const mode = useSelector((state) => state.theme?.mode || "dark");
-  const isDark = mode === "dark";
+  const { selectedUser, loading = {}, error = {} } = useSelector(
+    (state) => state.admin.users || {}
+  );
+  const userLoading = typeof loading === 'object' ? loading?.userDetail : loading;
+  const userError = typeof error === 'object' ? error?.userDetail : null;
+
+  const mode = useSelector((state) => state.theme?.mode || 'dark');
+  const isDark = mode === 'dark';
 
   useEffect(() => {
-    dispatch(fetchUserDetail(userId));
+    if (userId) {
+      dispatch(fetchUserDetail(userId));
+    }
   }, [userId, dispatch]);
 
   if (userLoading) {
     return (
-      <div className={`min-h-screen flex items-center justify-center ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
-        <div className="text-center flex flex-col items-center">
-          <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-          <div className={`text-xl font-bold ${isDark ? 'text-white' : 'text-gray-800'}`}>در حال بارگذاری اطلاعات کاربر...</div>
+      <div
+        dir="rtl"
+        className={`min-h-[75vh] flex items-center justify-center p-4 ${
+          isDark
+            ? 'bg-tactical-canvas tactical-grid-dark'
+            : 'bg-tactical-lightCanvas tactical-grid-light'
+        }`}
+      >
+        <div
+          className={`px-8 py-6 border flex flex-col items-center gap-4 ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 text-slate-200'
+              : 'bg-tactical-lightSurface border-slate-900/15 text-slate-800'
+          }`}
+        >
+          <div
+            className={`w-8 h-8 border-2 border-t-transparent rounded-full animate-spin ${
+              isDark ? 'border-tactical-cyan' : 'border-brand-700'
+            }`}
+          />
+          <div className="text-xs font-bold tracking-wide">
+            در حال فراخوانی پرونده جامع پرسنلی...
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (userError || !selectedUser) {
+    return (
+      <div
+        dir="rtl"
+        className={`min-h-[65vh] flex items-center justify-center p-4 ${
+          isDark
+            ? 'bg-tactical-canvas tactical-grid-dark'
+            : 'bg-tactical-lightCanvas tactical-grid-light'
+        }`}
+      >
+        <div
+          className={`p-6 border-r-4 border max-w-md w-full space-y-4 ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 border-r-tactical-danger text-slate-200'
+              : 'bg-tactical-lightSurface border-slate-900/15 border-r-red-600 text-slate-800'
+          }`}
+        >
+          <div
+            className={`flex items-center gap-2.5 text-sm font-black ${
+              isDark ? 'text-tactical-danger' : 'text-red-700'
+            }`}
+          >
+            <FaExclamationTriangle />
+            <span>{userError || 'پرونده کاربر در سامانه یافت نشد'}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/admin/users')}
+            className={`min-h-[40px] px-4 py-2 border rounded-sm text-xs font-bold inline-flex items-center gap-2 ${
+              isDark
+                ? 'bg-tactical-surface2 hover:bg-tactical-hover text-slate-200 border-slate-400/20'
+                : 'bg-tactical-lightElevated hover:bg-slate-200 text-slate-800 border-slate-900/15'
+            }`}
+          >
+            <FaArrowRight className="text-[11px]" />
+            <span>بازگشت به فهرست کاربران</span>
+          </button>
         </div>
       </div>
     );
   }
 
   const emp = selectedUser?.employee_details || {};
-  
-  // تبدیل تاریخ ثبت‌نام به شمسی
-  const joinedDate = selectedUser?.date_joined 
-    ? new Date(selectedUser.date_joined).toLocaleDateString('fa-IR') 
+  const isStaffAdmin = Boolean(selectedUser?.is_staff || selectedUser?.is_admin);
+  const position = emp?.position;
+  const positionTitle = position?.title || 'بدون سمت سازمانی';
+  const positionColor = position?.color_hex || (isDark ? '#38BDF8' : '#1D4ED8');
+
+  const fullName = `${selectedUser?.first_name || ''} ${selectedUser?.last_name || ''}`.trim();
+  const displayName = fullName || emp?.name || 'نام ثبت نشده';
+  const avatarText = selectedUser?.first_name?.[0] || selectedUser?.last_name?.[0] || emp?.name?.[0] || '؟';
+
+  const joinedDate = selectedUser?.date_joined
+    ? new Date(selectedUser.date_joined).toLocaleDateString('fa-IR')
     : 'نامشخص';
 
-  const birthDate = emp.birth_date 
-    ? new Date(emp.birth_date).toLocaleDateString('fa-IR') 
+  const birthDate = emp?.birth_date
+    ? formatPersianDigits(formatJalaliDate(emp.birth_date))
     : 'ثبت نشده';
 
-  const buttons = [
-    { 
-      path: `/admin/users/${userId}/personal`, 
-      label: 'اطلاعات سیستمی', 
-      icon: <FaUser />, 
-      gradientDark: 'from-blue-700 to-blue-900 border-blue-600',
-      gradientLight: 'from-blue-500 to-blue-600 border-blue-400' 
+  const activeContracts = (emp?.contracts || []).filter((c) => c.is_active);
+
+  const modules = [
+    {
+      path: `/admin/users/${userId}/personal`,
+      label: 'اطلاعات سیستمی',
+      description: 'مشخصات حساب، شماره موبایل، ایمیل و مجوز مدیر سیستم',
+      icon: <FaUser />,
+      accentClass: isDark
+        ? 'border-r-tactical-cyan text-tactical-cyan'
+        : 'border-r-brand-700 text-brand-700',
     },
-    { 
-      path: `/admin/users/${userId}/organizational`, 
-      label: 'صفحه سازمانی', 
-      icon: <FaBuilding />, 
-      gradientDark: 'from-emerald-700 to-emerald-900 border-emerald-600',
-      gradientLight: 'from-emerald-500 to-emerald-600 border-emerald-400' 
+    {
+      path: `/admin/users/${userId}/organizational`,
+      label: 'اطلاعات سازمانی',
+      description: 'مشخصات سجلی، سوابق خدمتی، سمت و سطح مهارت',
+      icon: <FaBuilding />,
+      accentClass: isDark
+        ? 'border-r-tactical-emerald text-tactical-emerald'
+        : 'border-r-emerald-600 text-emerald-700',
     },
-    { 
-      path: `/admin/users/${userId}/contracts`, 
-      label: 'قراردادها', 
-      icon: <FaFileContract />, 
-      gradientDark: 'from-purple-700 to-purple-900 border-purple-600',
-      gradientLight: 'from-purple-500 to-purple-600 border-purple-400' 
+    {
+      path: `/admin/users/${userId}/contracts`,
+      label: 'قراردادها',
+      description: 'مدیریت قراردادهای استخدامی، پیمانکاری و نرخ دستمزد',
+      icon: <FaFileContract />,
+      accentClass: isDark
+        ? 'border-r-tactical-amber text-tactical-amber'
+        : 'border-r-amber-600 text-amber-700',
     },
-    { 
-      path: `/admin/users/${userId}/financial`, 
-      label: 'اطلاعات مالی', 
-      icon: <FaMoneyBillWave />, 
-      gradientDark: 'from-amber-600 to-amber-800 border-amber-500',
-      gradientLight: 'from-amber-400 to-amber-500 border-amber-300' 
+    {
+      path: `/admin/users/${userId}/financial`,
+      label: 'اطلاعات مالی',
+      description: 'شماره شبا، شماره حساب بانکی و کارت‌های ذی‌نفع',
+      icon: <FaMoneyBillWave />,
+      accentClass: isDark
+        ? 'border-r-tactical-emerald text-tactical-emerald'
+        : 'border-r-emerald-600 text-emerald-700',
     },
-    { 
-      path: `/admin/users/${userId}/leave`, 
-      label: 'مدیریت مرخصی', 
-      icon: <FaUmbrellaBeach />, 
-      gradientDark: 'from-rose-700 to-rose-900 border-rose-600',
-      gradientLight: 'from-rose-500 to-rose-600 border-rose-400' 
+    {
+      path: `/admin/users/${userId}/leave`,
+      label: 'مدیریت مرخصی',
+      description: 'مانده مرخصی سالانه، بررسی درخواست‌ها و سوابق مرخصی',
+      icon: <FaUmbrellaBeach />,
+      accentClass: isDark
+        ? 'border-r-tactical-cyan text-tactical-cyan'
+        : 'border-r-brand-700 text-brand-700',
     },
-    { 
-      path: `/admin/users/${userId}/location-history`, 
-      label: 'تاریخچه موقعیت', 
-      icon: <FaMapMarkerAlt />, 
-      gradientDark: 'from-cyan-700 to-cyan-900 border-cyan-600',
-      gradientLight: 'from-cyan-500 to-cyan-600 border-cyan-400' 
+    {
+      path: `/admin/users/${userId}/location-history`,
+      label: 'تاریخچه موقعیت',
+      description: 'پایش مسیرهای تردد و موقعیت‌های جغرافیایی ثبت‌شده',
+      icon: <FaMapMarkerAlt />,
+      accentClass: isDark
+        ? 'border-r-tactical-amber text-tactical-amber'
+        : 'border-r-amber-600 text-amber-700',
     },
-    { 
-      path: `/admin/scheme-contracts?employee=${userId}`, 
-      label: 'طرح طبقه‌بندی', 
-      icon: <FaSitemap />, 
-      gradientDark: 'from-indigo-700 to-indigo-900 border-indigo-600',
-      gradientLight: 'from-indigo-500 to-indigo-600 border-indigo-400' 
+    {
+      path: `/admin/scheme-contracts?employee=${userId}`,
+      label: 'طرح طبقه‌بندی مشاغل',
+      description: 'حکم شغلی، گروه مزدی، پایه سنوات و مزایای قانونی',
+      icon: <FaSitemap />,
+      accentClass: isDark
+        ? 'border-r-tactical-cyan text-tactical-cyan'
+        : 'border-r-brand-700 text-brand-700',
     },
   ];
 
+  const renderInfoItem = (label, value, subValue = null) => (
+    <div
+      className={`p-3.5 border ${
+        isDark
+          ? 'bg-tactical-canvas border-slate-400/15'
+          : 'bg-tactical-lightCanvas border-slate-900/10'
+      }`}
+    >
+      <span className={`block text-[11px] font-bold mb-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+        {label}
+      </span>
+      <div className="text-sm font-black">{value}</div>
+      {subValue && (
+        <div className={`text-[11px] mt-1 font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+          {subValue}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className={`min-h-screen transition-colors duration-300 ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
-      <div className={`container mx-auto max-w-7xl p-4 md:p-8 rounded-2xl border-2 transition-all duration-300 ${
-        isDark ? 'border-blue-700 bg-gray-800/50 shadow-2xl' : 'border-blue-600 bg-white shadow-lg'
-      }`}>
-        
-        {/* هدر */}
-        <div className={`flex flex-col md:flex-row justify-between items-center p-6 rounded-2xl border shadow-sm mb-8 transition-colors ${
-          isDark ? 'bg-gray-800 border-gray-700' : 'bg-gray-50 border-gray-200'
-        }`}>
-          <div className="flex flex-col sm:flex-row items-center gap-5 mb-5 md:mb-0 text-center sm:text-right min-w-0 w-full md:w-auto">
-            {/* آواتار */}
-            <div className={`w-20 h-20 rounded-2xl flex-shrink-0 flex items-center justify-center overflow-hidden border-2 shadow-md ${
-              isDark ? 'bg-gray-700 border-gray-600' : 'bg-white border-gray-300'
-            }`}>
-              {selectedUser?.profile?.image ? (
-                <img src={selectedUser.profile.image} alt="Profile" className="w-full h-full object-cover" />
+    <div
+      dir="rtl"
+      className={`min-h-screen py-6 px-4 md:px-8 transition-colors duration-200 ${
+        isDark
+          ? 'bg-tactical-canvas tactical-grid-dark text-slate-200'
+          : 'bg-tactical-lightCanvas tactical-grid-light text-slate-900'
+      }`}
+    >
+      <div className="max-w-7xl mx-auto space-y-4">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border text-xs ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 text-slate-400'
+              : 'bg-tactical-lightSurface border-slate-900/15 text-slate-600'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`inline-block w-2 h-2 rounded-full ${
+                emp?.id
+                  ? isDark
+                    ? 'bg-tactical-emerald'
+                    : 'bg-emerald-600'
+                  : isDark
+                  ? 'bg-tactical-amber'
+                  : 'bg-amber-600'
+              }`}
+            />
+            <span className="font-bold">واحد پرونده جامع پرسنلی و منابع انسانی</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 font-medium">
+            <span>شناسه کاربری: {formatPersianDigits(selectedUser.id)}</span>
+            <span className="opacity-35">|</span>
+            <span>کد پرسنلی: {emp?.id ? formatPersianDigits(emp.id) : 'ثبت نشده'}</span>
+            <span className="opacity-35">|</span>
+            <span>
+              سطح دسترسی:{' '}
+              <strong
+                className={
+                  isStaffAdmin
+                    ? isDark
+                      ? 'text-tactical-amber'
+                      : 'text-amber-700'
+                    : isDark
+                    ? 'text-tactical-cyan'
+                    : 'text-brand-700'
+                }
+              >
+                {isStaffAdmin ? 'مدیر سیستم' : 'پرسنل عملیاتی'}
+              </strong>
+            </span>
+          </div>
+        </div>
+
+        <nav
+          aria-label="مسیر صفحه"
+          className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 border text-xs ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 text-slate-400'
+              : 'bg-tactical-lightSurface border-slate-900/15 text-slate-600'
+          }`}
+        >
+          <ol className="flex items-center gap-2 min-w-0 overflow-hidden">
+            <li className="shrink-0">
+              <Link
+                to="/admin/users"
+                className={`font-bold transition-colors ${
+                  isDark ? 'hover:text-tactical-cyan' : 'hover:text-brand-700'
+                }`}
+              >
+                فهرست پرسنل
+              </Link>
+            </li>
+            <li className="opacity-40">/</li>
+            <li className={`font-black truncate ${isDark ? 'text-tactical-cyan' : 'text-brand-700'}`}>
+              پرونده {displayName}
+            </li>
+          </ol>
+
+          <button
+            type="button"
+            onClick={() => navigate('/admin/users')}
+            className={`shrink-0 inline-flex items-center gap-2 min-h-[38px] px-4 py-1.5 border rounded-sm text-xs font-bold transition-colors ${
+              isDark
+                ? 'bg-tactical-surface2 hover:bg-tactical-hover text-slate-200 border-slate-400/20'
+                : 'bg-tactical-lightElevated hover:bg-slate-200 text-slate-800 border-slate-900/15'
+            }`}
+          >
+            <FaArrowRight className="text-[11px]" />
+            <span>بازگشت به فهرست کاربران</span>
+          </button>
+        </nav>
+
+        <section
+          className={`relative border ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15'
+              : 'bg-tactical-lightSurface border-slate-900/15 shadow-sm'
+          }`}
+        >
+          <span
+            className={`pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 ${
+              isDark ? 'border-tactical-cyan' : 'border-brand-700'
+            }`}
+          />
+          <span
+            className={`pointer-events-none absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 ${
+              isDark ? 'border-tactical-cyan' : 'border-brand-700'
+            }`}
+          />
+
+          <div
+            className={`p-6 border-b flex flex-col lg:flex-row lg:items-center justify-between gap-5 ${
+              isDark
+                ? 'bg-tactical-surface2 border-slate-400/15'
+                : 'bg-tactical-lightElevated/60 border-slate-900/15'
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 min-w-0">
+              <div
+                className="w-16 h-16 border-2 rounded-sm flex-shrink-0 flex items-center justify-center overflow-hidden"
+                style={{
+                  backgroundColor: isDark ? `${positionColor}20` : `${positionColor}12`,
+                  borderColor: positionColor,
+                }}
+              >
+                {selectedUser?.profile?.image ? (
+                  <img
+                    src={selectedUser.profile.image}
+                    alt={displayName}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-2xl font-black">{avatarText}</span>
+                )}
+              </div>
+
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-xl md:text-2xl font-black truncate">{displayName}</h1>
+
+                  <span
+                    className="px-2.5 py-0.5 border rounded-sm text-xs font-bold"
+                    style={{
+                      backgroundColor: isDark ? `${positionColor}25` : `${positionColor}12`,
+                      borderColor: positionColor,
+                      color: isDark ? '#F8FAFC' : positionColor,
+                    }}
+                  >
+                    {positionTitle}
+                  </span>
+
+                  {isStaffAdmin && (
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 border rounded-sm text-xs font-bold ${
+                        isDark
+                          ? 'bg-tactical-amber/15 text-tactical-amber border-tactical-amber/40'
+                          : 'bg-amber-50 text-amber-800 border-amber-400'
+                      }`}
+                    >
+                      <FaUserShield className="text-[11px]" />
+                      <span>مدیر سیستم</span>
+                    </span>
+                  )}
+
+                  {emp?.is_worker && (
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 border rounded-sm text-xs font-bold ${
+                        isDark
+                          ? 'bg-tactical-cyan/15 text-tactical-cyan border-tactical-cyan/40'
+                          : 'bg-brand-50 text-brand-700 border-brand-600/40'
+                      }`}
+                    >
+                      <FaHardHat className="text-[11px]" />
+                      <span>
+                        کارت کارگری:{' '}
+                        {emp.worker_code ? formatPersianDigits(emp.worker_code) : 'ثبت‌شده'}
+                      </span>
+                    </span>
+                  )}
+                </div>
+
+                <div
+                  className={`flex flex-wrap items-center gap-4 text-xs font-medium ${
+                    isDark ? 'text-slate-400' : 'text-slate-600'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <FaPhoneAlt className="text-[11px]" />
+                    <span>
+                      شماره موبایل:{' '}
+                      <strong className={isDark ? 'text-slate-200' : 'text-slate-800'}>
+                        {selectedUser?.profile?.phone_number
+                          ? formatPersianDigits(selectedUser.profile.phone_number)
+                          : 'ثبت نشده'}
+                      </strong>
+                    </span>
+                  </span>
+
+                  {selectedUser?.email && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <FaEnvelope className="text-[11px]" />
+                      <span>{selectedUser.email}</span>
+                    </span>
+                  )}
+
+                  {emp?.skill_level && (
+                    <span>
+                      سطح مهارت:{' '}
+                      <strong className={isDark ? 'text-tactical-emerald' : 'text-emerald-700'}>
+                        سطح {formatPersianDigits(emp.skill_level.level_number)} ({emp.skill_level.title})
+                      </strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div
+              className={`px-4 py-3 border text-xs shrink-0 ${
+                isDark
+                  ? 'bg-tactical-canvas border-slate-400/15'
+                  : 'bg-white border-slate-900/15'
+              }`}
+            >
+              <span className={`block text-[11px] mb-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                وضعیت قراردادهای فعال
+              </span>
+              {activeContracts.length > 0 ? (
+                <span className={`font-black ${isDark ? 'text-tactical-emerald' : 'text-emerald-700'}`}>
+                  {formatPersianDigits(activeContracts.length)} قرارداد فعال (
+                  {activeContracts[0].project_name})
+                </span>
               ) : (
-                <span className={`text-3xl font-black ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-                  {(selectedUser?.first_name?.[0] || selectedUser?.username?.[0] || '?').toUpperCase()}
+                <span className={`font-bold ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                  بدون قرارداد فعال
                 </span>
               )}
             </div>
-            <div className="min-w-0">
-              <h1 className={`text-2xl md:text-3xl font-black truncate break-words mb-1.5 ${isDark ? 'text-white' : 'text-gray-800'}`}>
-                {selectedUser?.first_name} {selectedUser?.last_name}
-              </h1>
-              <div className="flex flex-wrap justify-center sm:justify-start items-center gap-2 text-sm">
-                <span className={`font-medium ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>کد پرسنلی:</span>
-                <span className={`font-mono font-bold px-2 py-0.5 rounded-md ${isDark ? 'bg-gray-700 text-gray-200' : 'bg-gray-200 text-gray-700'}`}>{emp.id || '---'}</span>
-                <span className={`mx-1 ${isDark ? 'text-gray-600' : 'text-gray-400'}`}>|</span>
-                <span className={`font-medium ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>سمت:</span>
-                <span className="font-bold text-emerald-500 px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/20">{emp.position?.title || 'نامشخص'}</span>
+          </div>
+
+          <div className="p-6 md:p-8 space-y-8">
+            {!emp?.id && (
+              <div
+                role="alert"
+                className={`px-4 py-3.5 border-r-4 border text-xs sm:text-sm font-bold flex items-center justify-between gap-3 flex-wrap ${
+                  isDark
+                    ? 'bg-tactical-amber/10 border-tactical-amber/30 border-r-tactical-amber text-tactical-amber'
+                    : 'bg-amber-50 border-amber-300 border-r-amber-600 text-amber-900'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <FaExclamationTriangle className="text-base shrink-0" />
+                  <span>
+                    برای این حساب کاربری هنوز پرونده پرسنلی ایجاد نشده است. برای ثبت قرارداد، مرخصی و اطلاعات مالی ابتدا بخش اطلاعات سازمانی را بررسی کنید.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <div
+                className={`flex items-center justify-between pb-2.5 mb-5 border-b text-xs font-bold ${
+                  isDark ? 'border-slate-400/15 text-slate-400' : 'border-slate-900/15 text-slate-600'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <FaIdCard className={isDark ? 'text-tactical-cyan' : 'text-brand-700'} />
+                  <span>خلاصه وضعیت هویتی و سوابق پرسنلی</span>
+                </span>
+                <span className={isDark ? 'text-tactical-cyan' : 'text-brand-700'}>نمای کلی پرونده</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {renderInfoItem('تاریخ عضویت در سامانه', joinedDate)}
+                {renderInfoItem(
+                  'کد ملی',
+                  emp?.code_meli ? formatPersianDigits(emp.code_meli) : 'ثبت نشده'
+                )}
+                {renderInfoItem(
+                  'شماره بیمه',
+                  emp?.insurance_code ? formatPersianDigits(emp.insurance_code) : 'ثبت نشده'
+                )}
+                {renderInfoItem('تاریخ تولد', birthDate)}
+
+                {renderInfoItem(
+                  'وضعیت تأهل و اولاد',
+                  emp?.marital_status ? MARITAL_DICT[emp.marital_status] : 'ثبت نشده',
+                  emp?.children_count > 0
+                    ? `دارای ${formatPersianDigits(emp.children_count)} فرزند`
+                    : null
+                )}
+
+                {renderInfoItem(
+                  'وضعیت نظام وظیفه',
+                  emp?.military_status ? MILITARY_DICT[emp.military_status] : 'ثبت نشده'
+                )}
+
+                {renderInfoItem(
+                  'مدرک و رشته تحصیلی',
+                  emp?.education_level ? EDU_DICT[emp.education_level] : 'ثبت نشده',
+                  emp?.education_field || null
+                )}
+
+                {renderInfoItem(
+                  'سابقه کار داخل سازمان',
+                  `${formatPersianDigits(emp?.experience_inside_years || 0)} سال و ${formatPersianDigits(
+                    emp?.experience_inside_months || 0
+                  )} ماه`,
+                  emp?.is_veteran ? 'دارای وضعیت ایثارگری' : 'بدون وضعیت ایثارگری'
+                )}
+              </div>
+            </div>
+
+            <div>
+              <div
+                className={`flex items-center justify-between pb-2.5 mb-5 border-b text-xs font-bold ${
+                  isDark ? 'border-slate-400/15 text-slate-400' : 'border-slate-900/15 text-slate-600'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <FaClipboardCheck className={isDark ? 'text-tactical-emerald' : 'text-emerald-700'} />
+                  <span>بخش‌های عملیاتی و مدیریتی پرونده</span>
+                </span>
+                <span>انتخاب زیرسیستم</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {modules.map((item) => (
+                  <button
+                    key={item.path}
+                    type="button"
+                    onClick={() => navigate(item.path)}
+                    className={`group text-right p-4 border-r-4 border rounded-sm transition-colors flex flex-col justify-between gap-4 min-h-[126px] ${
+                      item.accentClass
+                    } ${
+                      isDark
+                        ? 'bg-tactical-surface2 hover:bg-tactical-hover border-slate-400/15'
+                        : 'bg-tactical-lightCanvas hover:bg-white border-slate-900/15 shadow-sm'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div
+                        className={`w-9 h-9 border flex items-center justify-center text-base shrink-0 ${
+                          isDark
+                            ? 'bg-tactical-canvas border-slate-400/20'
+                            : 'bg-white border-slate-900/15'
+                        }`}
+                      >
+                        {item.icon}
+                      </div>
+
+                      <FaArrowLeft
+                        className={`text-xs opacity-60 group-hover:opacity-100 group-hover:-translate-x-1 transition-all ${
+                          isDark ? 'text-slate-300' : 'text-slate-700'
+                        }`}
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <h2
+                        className={`text-sm font-black ${
+                          isDark ? 'text-slate-100' : 'text-slate-900'
+                        }`}
+                      >
+                        {item.label}
+                      </h2>
+                      <p
+                        className={`text-xs leading-relaxed ${
+                          isDark ? 'text-slate-400' : 'text-slate-600'
+                        }`}
+                      >
+                        {item.description}
+                      </p>
+                    </div>
+                  </button>
+                ))}
               </div>
             </div>
           </div>
-          
-          <button
-            onClick={() => navigate('/admin/users')}
-            className={`shrink-0 flex items-center gap-2 px-6 py-3 rounded-xl font-bold transition-all shadow-md ${
-              isDark ? 'bg-gray-700 hover:bg-gray-600 text-white' : 'bg-white hover:bg-gray-100 text-gray-800 border border-gray-300'
-            }`}
-          >
-            <FaArrowRight /> بازگشت به لیست
-          </button>
-        </div>
-
-        {/* خلاصه اطلاعات پرسنلی */}
-        <div className={`p-6 rounded-2xl border shadow-sm mb-10 relative overflow-hidden transition-colors ${
-          isDark ? 'bg-gray-800 border-gray-700' : 'bg-white border-gray-200'
-        }`}>
-          {/* نوار رنگی کناری */}
-          <div className="absolute right-0 top-0 bottom-0 w-1.5 bg-blue-500 shadow-[0_0_15px_rgba(59,130,246,0.6)]"></div>
-          
-          <h2 className={`text-xl font-black mb-6 flex items-center gap-2 pb-3 border-b ${isDark ? 'text-white border-gray-700' : 'text-gray-800 border-gray-100'}`}>
-            <span className="text-blue-500 text-2xl">📋</span> خلاصه وضعیت پرسنلی
-          </h2>
-          
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 text-sm">
-            {/* ستون 1 */}
-            <div className="space-y-5">
-              <div>
-                <span className={`block font-bold mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>تاریخ ورود به سامانه</span>
-                <span className={`font-black text-base ${isDark ? 'text-white' : 'text-gray-800'}`}>{joinedDate}</span>
-              </div>
-              <div>
-                <span className={`block font-bold mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>کد ملی</span>
-                <span className={`font-mono font-black text-base break-all ${isDark ? 'text-white' : 'text-gray-800'}`}>{emp.code_meli || '---'}</span>
-              </div>
-            </div>
-            
-            {/* ستون 2 */}
-            <div className="space-y-5">
-              <div>
-                <span className={`block font-bold mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>وضعیت تأهل</span>
-                <div className={`font-black text-base ${isDark ? 'text-white' : 'text-gray-800'}`}>
-                  {emp.marital_status ? maritalDict[emp.marital_status] : 'ثبت نشده'}
-                  {emp.children_count > 0 && <span className="text-blue-500 text-xs font-bold mr-1 bg-blue-500/10 px-1.5 py-0.5 rounded">({emp.children_count} فرزند)</span>}
-                </div>
-              </div>
-              <div>
-                <span className={`block font-bold mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>تاریخ تولد</span>
-                <span className={`font-black text-base ${isDark ? 'text-white' : 'text-gray-800'}`}>{birthDate}</span>
-              </div>
-            </div>
-
-            {/* ستون 3 */}
-            <div className="space-y-5">
-              <div>
-                <span className={`block font-bold mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>تحصیلات</span>
-                <div className={`font-black text-base ${isDark ? 'text-white' : 'text-gray-800'}`}>
-                  {emp.education_level ? eduDict[emp.education_level] : 'ثبت نشده'}
-                  {emp.education_field && <div className={`text-xs mt-0.5 truncate ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>({emp.education_field})</div>}
-                </div>
-              </div>
-              <div>
-                <span className={`block font-bold mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>وضعیت سربازی</span>
-                <span className={`font-black text-base ${isDark ? 'text-white' : 'text-gray-800'}`}>{emp.military_status ? militaryDict[emp.military_status] : 'ثبت نشده'}</span>
-              </div>
-            </div>
-
-            {/* ستون 4 */}
-            <div className="space-y-5">
-              <div>
-                <span className={`block font-bold mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>سوابق داخل سازمان</span>
-                <span className={`font-black text-base ${isDark ? 'text-white' : 'text-gray-800'}`}>
-                  {emp.experience_inside_years || 0} سال و {emp.experience_inside_months || 0} ماه
-                </span>
-              </div>
-              <div>
-                <span className={`block font-bold mb-1.5 ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>وضعیت ایثارگری</span>
-                <span className={`font-black text-base px-2 py-0.5 rounded-md ${
-                  emp.is_veteran ? 'text-emerald-600 bg-emerald-100 border border-emerald-200' : isDark ? 'text-gray-400' : 'text-gray-500'
-                }`}>
-                  {emp.is_veteran ? 'دارد' : 'ندارد'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* دکمه‌های دسترسی سریع */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
-          {buttons.map((btn, index) => (
-            <button
-              key={index}
-              onClick={() => navigate(btn.path)}
-              className={`group flex flex-col items-center justify-center gap-4 p-6 bg-gradient-to-br hover:-translate-y-1 hover:shadow-xl transition-all duration-300 rounded-2xl shadow-md border-b-4 ${
-                isDark ? btn.gradientDark : btn.gradientLight
-              }`}
-            >
-              <div className="text-4xl md:text-5xl drop-shadow-md text-white/90 group-hover:scale-110 group-hover:text-white transition-transform duration-300">
-                {btn.icon}
-              </div>
-              <span className="text-lg font-black text-white tracking-tight text-center line-clamp-1">{btn.label}</span>
-            </button>
-          ))}
-        </div>
-        
+        </section>
       </div>
     </div>
   );

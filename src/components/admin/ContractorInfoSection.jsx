@@ -1,57 +1,70 @@
-// src/components/admin/ContractorInfoSection.jsx
 import React from 'react';
+import { useSelector } from 'react-redux';
+import { FaBuilding, FaInfoCircle } from 'react-icons/fa';
 
-const ContractorInfoSection = ({ isViewMode = true }) => {
-  // اطلاعات ثابت پیمانکار
+const ContractorInfoSection = ({ isViewMode = true, isDark: isDarkProp }) => {
+  const reduxMode = useSelector((state) => state.theme?.mode || 'dark');
+  const isDark = typeof isDarkProp === 'boolean' ? isDarkProp : reduxMode === 'dark';
+
   const contractorInfo = {
-    company_name: 'آریو بنیان توس',
+    company_name: 'شرکت آریو بنیان توس',
     ceo_name: 'کوهزاد صادقی',
-    legal_address: 'مشهد فلسطین 14',
-    registration_number: '54123'
+    legal_address: 'مشهد، خیابان فلسطین ۱۴',
+    registration_number: '۵۴۱۲۳',
   };
 
-  const InfoField = ({ label, value }) => (
-    <div className="mb-2">
-      <label className="block text-[10px] text-gray-500 mb-0.5">{label}</label>
-      <div className="text-sm font-medium text-gray-900 border-b border-gray-100 pb-1">
-        {value || '-'}
-      </div>
+  const renderField = (label, value) => (
+    <div
+      className={`p-3 border ${
+        isDark
+          ? 'bg-tactical-canvas border-slate-400/15'
+          : 'bg-white border-slate-900/10'
+      }`}
+    >
+      <span className={`block text-[11px] mb-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+        {label}
+      </span>
+      <span className="text-sm font-black block">{value || '-'}</span>
     </div>
   );
 
   return (
-    <section className="border border-gray-300 rounded-sm p-4 relative bg-amber-50/30">
-      <div className="absolute -top-3 right-4 bg-white px-2 text-xs font-bold text-gray-700">
-         مشخصات پیمانکار
+    <section
+      className={`border p-5 space-y-4 ${
+        isDark
+          ? 'bg-tactical-surface2 border-slate-400/15'
+          : 'bg-tactical-lightCanvas border-slate-900/15'
+      }`}
+    >
+      <div
+        className={`flex items-center justify-between pb-2.5 border-b text-xs font-bold ${
+          isDark ? 'border-slate-400/15 text-slate-300' : 'border-slate-900/15 text-slate-700'
+        }`}
+      >
+        <span className="flex items-center gap-2">
+          <FaBuilding className={isDark ? 'text-tactical-amber' : 'text-amber-700'} />
+          <span>بخش دوم | مشخصات حقوقی پیمانکار (طرف اول قرارداد)</span>
+        </span>
+        <span className={isDark ? 'text-tactical-amber' : 'text-amber-700'}>ثابت سازمانی</span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
-        <InfoField 
-          label="نام شرکت" 
-          value={contractorInfo.company_name} 
-        />
-        
-        <InfoField 
-          label="نام و نام خانوادگی مدیر عامل" 
-          value={contractorInfo.ceo_name} 
-        />
-        
-        <InfoField 
-          label="نشانی قانونی" 
-          value={contractorInfo.legal_address} 
-        />
-        
-        <InfoField 
-          label="شماره ثبت" 
-          value={contractorInfo.registration_number} 
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+        {renderField('نام شرکت پیمانکار', contractorInfo.company_name)}
+        {renderField('نام و نام خانوادگی مدیرعامل', contractorInfo.ceo_name)}
+        {renderField('شماره ثبت', contractorInfo.registration_number)}
+        {renderField('نشانی قانونی شرکت', contractorInfo.legal_address)}
       </div>
 
       {!isViewMode && (
-        <div className="mt-3 pt-3 border-t border-amber-200">
-          <p className="text-xs text-amber-700">
-            ℹ️ اطلاعات پیمانکار ثابت و غیرقابل ویرایش است
-          </p>
+        <div
+          className={`px-3.5 py-2.5 border-r-4 border flex items-center gap-2.5 text-xs ${
+            isDark
+              ? 'bg-tactical-amber/10 border-tactical-amber/30 border-r-tactical-amber text-tactical-amber'
+              : 'bg-amber-50 border-amber-300 border-r-amber-600 text-amber-900'
+          }`}
+        >
+          <FaInfoCircle className="shrink-0" />
+          <span>مشخصات حقوقی شرکت پیمانکار به‌صورت سیستمی قفل شده و غیرقابل تغییر است.</span>
         </div>
       )}
     </section>

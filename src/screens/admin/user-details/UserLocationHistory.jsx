@@ -1,10 +1,35 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import L from '@neshan-maps-platform/leaflet';
 import '@neshan-maps-platform/leaflet/dist/leaflet.css';
 import JalaliDatePicker from '../../../components/JalaliDatePicker';
-import { fetchUserLocationHistory, clearWorkerInfo } from '../../../features/admin/usersSlice';
+import {
+  fetchUserDetail,
+  fetchUserLocationHistory,
+  clearWorkerInfo,
+} from '../../../features/admin/usersSlice';
+import {
+  FaArrowRight,
+  FaMapMarkerAlt,
+  FaPlay,
+  FaPause,
+  FaSatellite,
+  FaMap,
+  FaSearch,
+  FaEraser,
+  FaPlus,
+  FaMinus,
+  FaExclamationTriangle,
+  FaStepBackward,
+  FaStepForward,
+} from 'react-icons/fa';
+
+const formatPersianDigits = (value) => {
+  if (value === null || value === undefined || value === '') return '';
+  return String(value).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[digit]);
+};
 
 const formatHistoryTime = (isoTs) => {
   if (!isoTs) return '—';
@@ -25,12 +50,14 @@ const formatClockOnly = (isoTs) => {
 
 const formatDurationFa = (seconds) => {
   if (!seconds || seconds < 1) return '';
-  if (seconds < 60) return `${Math.round(seconds)} ثانیه`;
+  if (seconds < 60) return `${formatPersianDigits(Math.round(seconds))} ثانیه`;
   const totalMins = Math.round(seconds / 60);
-  if (totalMins < 60) return `${totalMins} دقیقه`;
+  if (totalMins < 60) return `${formatPersianDigits(totalMins)} دقیقه`;
   const hrs = Math.floor(totalMins / 60);
   const mins = totalMins % 60;
-  return mins > 0 ? `${hrs} ساعت و ${mins} دقیقه` : `${hrs} ساعت`;
+  return mins > 0
+    ? `${formatPersianDigits(hrs)} ساعت و ${formatPersianDigits(mins)} دقیقه`
+    : `${formatPersianDigits(hrs)} ساعت`;
 };
 
 const calculateDistance = (lat1, lon1, lat2, lon2) => {
@@ -66,9 +93,9 @@ const resolveEventMeta = (item, hasCoords) => {
   if (code === 'SILENT_GAP') {
     return {
       code: 'SILENT_GAP',
-      label: 'توقف ارسال داده (خاموشی گوشی / قطعی شبکه)',
+      label: 'توقف ارسال داده (خاموشی گوشی یا قطعی شبکه)',
       color: '#64748B',
-      bgClass: 'bg-slate-800/90 border-slate-500/60 text-slate-200',
+      bgClass: 'bg-slate-900/95 border-slate-500/60 text-slate-200',
       icon: '🔌',
       isIssue: true,
     };
@@ -78,7 +105,7 @@ const resolveEventMeta = (item, hasCoords) => {
       code: 'NO_PERMISSION',
       label: 'دسترسی موقعیت مکانی رد شده',
       color: '#EF4444',
-      bgClass: 'bg-red-950/90 border-red-500/60 text-red-200',
+      bgClass: 'bg-red-950/95 border-red-500/60 text-red-200',
       icon: '🚫',
       isIssue: true,
     };
@@ -86,9 +113,9 @@ const resolveEventMeta = (item, hasCoords) => {
   if (code === 'GPS_AND_LOCATION_OFF' || (!hasCoords && gpsOff && locOff)) {
     return {
       code: 'GPS_AND_LOCATION_OFF',
-      label: 'GPS و موقعیت‌یاب گوشی خاموش',
+      label: 'سامانه موقعیت‌یاب و ماهواره گوشی خاموش',
       color: '#F59E0B',
-      bgClass: 'bg-amber-950/90 border-amber-500/60 text-amber-200',
+      bgClass: 'bg-amber-950/95 border-amber-500/60 text-amber-200',
       icon: '📵',
       isIssue: true,
     };
@@ -96,9 +123,9 @@ const resolveEventMeta = (item, hasCoords) => {
   if (code === 'GPS_OFF' || (!hasCoords && gpsOff)) {
     return {
       code: 'GPS_OFF',
-      label: 'GPS خاموش بوده است',
+      label: 'موقعیت‌یاب ماهواره‌ای خاموش بوده است',
       color: '#F59E0B',
-      bgClass: 'bg-amber-950/90 border-amber-500/60 text-amber-200',
+      bgClass: 'bg-amber-950/95 border-amber-500/60 text-amber-200',
       icon: '📵',
       isIssue: true,
     };
@@ -108,7 +135,7 @@ const resolveEventMeta = (item, hasCoords) => {
       code: 'LOCATION_OFF',
       label: 'سرویس موقعیت‌یاب گوشی خاموش',
       color: '#F59E0B',
-      bgClass: 'bg-amber-950/90 border-amber-500/60 text-amber-200',
+      bgClass: 'bg-amber-950/95 border-amber-500/60 text-amber-200',
       icon: '📍',
       isIssue: true,
     };
@@ -116,9 +143,9 @@ const resolveEventMeta = (item, hasCoords) => {
   if (code === 'NO_SIGNAL' || !hasCoords) {
     return {
       code: 'NO_SIGNAL',
-      label: 'عدم دریافت سیگنال ماهواره (GPS روشن)',
+      label: 'عدم دریافت سیگنال ماهواره',
       color: '#A855F7',
-      bgClass: 'bg-purple-950/90 border-purple-500/60 text-purple-200',
+      bgClass: 'bg-purple-950/95 border-purple-500/60 text-purple-200',
       icon: '📡',
       isIssue: true,
     };
@@ -126,9 +153,9 @@ const resolveEventMeta = (item, hasCoords) => {
   if (code === 'NO_PERMISSION_WITH_LOC' || permDenied) {
     return {
       code: 'NO_PERMISSION_WITH_LOC',
-      label: 'موقعیت ثبت‌شده (هشدار دسترسی)',
+      label: 'موقعیت ثبت‌شده (هشدار مجوز دسترسی)',
       color: '#EF4444',
-      bgClass: 'bg-red-950/80 border-red-500/50 text-red-200',
+      bgClass: 'bg-red-950/90 border-red-500/50 text-red-200',
       icon: '⚠️',
       isIssue: true,
     };
@@ -136,9 +163,9 @@ const resolveEventMeta = (item, hasCoords) => {
   if (code === 'GPS_OFF_WITH_LOC' || gpsOff) {
     return {
       code: 'GPS_OFF_WITH_LOC',
-      label: 'موقعیت تقریبی شبکه (GPS خاموش)',
+      label: 'موقعیت تقریبی شبکه (ماهواره خاموش)',
       color: '#F59E0B',
-      bgClass: 'bg-amber-950/80 border-amber-500/50 text-amber-200',
+      bgClass: 'bg-amber-950/90 border-amber-500/50 text-amber-200',
       icon: '⚠️',
       isIssue: true,
     };
@@ -146,9 +173,9 @@ const resolveEventMeta = (item, hasCoords) => {
   if (code === 'LOCATION_OFF_WITH_LOC' || locOff) {
     return {
       code: 'LOCATION_OFF_WITH_LOC',
-      label: 'موقعیت ثبت‌شده (هشدار لوکیشن)',
+      label: 'موقعیت ثبت‌شده (هشدار سرویس مکان‌یاب)',
       color: '#F59E0B',
-      bgClass: 'bg-amber-950/80 border-amber-500/50 text-amber-200',
+      bgClass: 'bg-amber-950/90 border-amber-500/50 text-amber-200',
       icon: '⚠️',
       isIssue: true,
     };
@@ -157,7 +184,7 @@ const resolveEventMeta = (item, hasCoords) => {
     code: 'OK',
     label: 'موقعیت معتبر',
     color: '#10B981',
-    bgClass: 'bg-emerald-950/80 border-emerald-500/40 text-emerald-200',
+    bgClass: 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200',
     icon: '●',
     isIssue: false,
   };
@@ -186,7 +213,10 @@ const UserLocationHistory = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const { workerInfo, loading } = useSelector((state) => state.admin.users);
+  const mode = useSelector((state) => state.theme?.mode || 'dark');
+  const isDark = mode === 'dark';
+
+  const { selectedUser, workerInfo, loading } = useSelector((state) => state.admin.users);
 
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
@@ -205,9 +235,29 @@ const UserLocationHistory = () => {
   const [isSatelliteEnabled, setIsSatelliteEnabled] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
 
+  const handleBack = useCallback(() => {
+    if (userId) {
+      navigate(`/admin/users/${userId}`);
+      return;
+    }
+    if (window.history.length > 2) {
+      navigate(-1);
+      return;
+    }
+    navigate('/admin/users');
+  }, [userId, navigate]);
+
+  useEffect(() => {
+    if (userId && (!selectedUser || Number(selectedUser.id) !== Number(userId))) {
+      dispatch(fetchUserDetail(userId));
+    }
+  }, [dispatch, userId, selectedUser]);
+
   const fetchHistory = async () => {
     if (!startDate || !endDate) {
-      setErrorMessage('لطفاً بازه زمانی را انتخاب کنید');
+      const msg = 'لطفاً بازه زمانی شروع و پایان را انتخاب کنید.';
+      setErrorMessage(msg);
+      toast.error(msg);
       return;
     }
 
@@ -225,8 +275,9 @@ const UserLocationHistory = () => {
 
       setHistoryIndex(0);
     } catch (err) {
-      const msg = err?.error || err?.detail || err || 'خطای نامشخص';
+      const msg = err?.error || err?.detail || (typeof err === 'string' ? err : 'خطا در دریافت تاریخچه موقعیت');
       setErrorMessage(msg);
+      toast.error(msg);
     }
   };
 
@@ -247,7 +298,7 @@ const UserLocationHistory = () => {
     const googleOfflineLayer = L.tileLayer('/media/tiles/{z}/{x}/{y}.png', {
       minZoom: 10,
       maxZoom: 19,
-      attribution: 'نقشه ماهواره‌ای گوگل (آفلاین)',
+      attribution: 'نقشه ماهواره‌ای آفلاین',
       errorTileUrl:
         'data:application/octet-stream;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
     });
@@ -499,49 +550,50 @@ const UserLocationHistory = () => {
     let popupContent = '';
     if (!currentItem.hasCoords) {
       popupContent = `
-        <div style="font-family:Tahoma,sans-serif;font-size:12px;min-width:190px;direction:rtl;">
-          <div style="font-weight:bold;color:${meta.color};border-bottom:1px solid #eee;padding-bottom:6px;margin-bottom:6px;text-align:center;">
+        <div style="font-family:Vazirmatn,Tahoma,sans-serif;font-size:12px;min-width:200px;direction:rtl;">
+          <div style="font-weight:bold;color:${meta.color};border-bottom:1px solid #e2e8f0;padding-bottom:6px;margin-bottom:6px;text-align:center;">
             ${meta.icon} ${meta.label}
           </div>
           <div style="display:flex;justify-content:space-between;margin-top:4px;">
             <span>شروع:</span>
-            <b style="font-family:monospace;font-size:11px;">${formatHistoryTime(currentItem.timestamp)}</b>
+            <b>${formatHistoryTime(currentItem.timestamp)}</b>
           </div>
           ${
             hasRange
               ? `<div style="display:flex;justify-content:space-between;margin-top:4px;">
                   <span>پایان:</span>
-                  <b style="font-family:monospace;font-size:11px;">${formatHistoryTime(currentItem.end_timestamp)}</b>
+                  <b>${formatHistoryTime(currentItem.end_timestamp)}</b>
                 </div>`
               : ''
           }
           ${
             durationStr
               ? `<div style="display:flex;justify-content:space-between;margin-top:4px;">
-                  <span>مدت:</span>
+                  <span>مدت توقف:</span>
                   <b style="color:${meta.color};">${durationStr}</b>
                 </div>`
               : ''
           }
-          <div style="margin-top:6px;padding:4px 6px;background:#F8FAFC;border-radius:6px;color:#475569;font-size:10px;text-align:center;">
+          <div style="margin-top:6px;padding:4px 6px;background:#F8FAFC;border:1px solid #E2E8F0;color:#475569;font-size:10px;text-align:center;">
             نشانگر روی آخرین موقعیت ثبت‌شده قرار دارد
           </div>
         </div>
       `;
     } else {
-      const histSpeed = Math.round((currentItem.speed || 0) * 3.6);
-      const steps = Math.round(currentDistanceMeters / 0.75);
+      const histSpeed = formatPersianDigits(Math.round((currentItem.speed || 0) * 3.6));
+      const steps = formatPersianDigits(Math.round(currentDistanceMeters / 0.75));
+      const distText = formatPersianDigits(Math.round(currentDistanceMeters));
       const issueBanner = isIssueStep
-        ? `<div style="margin-top:6px;padding:4px 6px;background:#FEF3C7;border:1px solid #F59E0B;color:#92400E;border-radius:6px;font-size:10px;font-weight:bold;text-align:center;">${meta.icon} ${meta.label}</div>`
+        ? `<div style="margin-top:6px;padding:4px 6px;background:#FEF3C7;border:1px solid #F59E0B;color:#92400E;font-size:10px;font-weight:bold;text-align:center;">${meta.icon} ${meta.label}</div>`
         : '';
 
       popupContent = `
-        <div style="font-family:Tahoma,sans-serif;font-size:12px;min-width:165px;direction:rtl;">
-          <div style="font-weight:bold;color:#DC2626;border-bottom:1px solid #ccc;padding-bottom:4px;margin-bottom:4px;text-align:center;">📍 وضعیت در این لحظه</div>
-          <div style="display:flex;justify-content:space-between;margin-top:4px;"><span>زمان:</span> <b style="font-family:monospace;font-size:11px;">${formatHistoryTime(currentItem.timestamp)}</b></div>
-          <div style="display:flex;justify-content:space-between;margin-top:4px;"><span>سرعت:</span> <b style="color:#2563EB;">${histSpeed} km/h</b></div>
-          <div style="display:flex;justify-content:space-between;margin-top:4px;"><span>طی شده:</span> <b style="color:#059669;">${Math.round(currentDistanceMeters)} m</b></div>
-          <div style="display:flex;justify-content:space-between;margin-top:4px;"><span>تعداد قدم:</span> <b style="color:#D97706;">${steps}</b></div>
+        <div style="font-family:Vazirmatn,Tahoma,sans-serif;font-size:12px;min-width:185px;direction:rtl;">
+          <div style="font-weight:bold;color:#DC2626;border-bottom:1px solid #e2e8f0;padding-bottom:4px;margin-bottom:4px;text-align:center;">وضعیت مکانی در این لحظه</div>
+          <div style="display:flex;justify-content:space-between;margin-top:4px;"><span>زمان ثبت:</span> <b>${formatHistoryTime(currentItem.timestamp)}</b></div>
+          <div style="display:flex;justify-content:space-between;margin-top:4px;"><span>سرعت حرکت:</span> <b style="color:#2563EB;">${histSpeed} کیلومتر بر ساعت</b></div>
+          <div style="display:flex;justify-content:space-between;margin-top:4px;"><span>مسافت طی‌شده:</span> <b style="color:#059669;">${distText} متر</b></div>
+          <div style="display:flex;justify-content:space-between;margin-top:4px;"><span>تعداد گام تقریبی:</span> <b style="color:#D97706;">${steps} گام</b></div>
           ${issueBanner}
         </div>
       `;
@@ -633,17 +685,62 @@ const UserLocationHistory = () => {
     dispatch(clearWorkerInfo());
   };
 
+  const fullName = selectedUser
+    ? `${selectedUser.first_name || ''} ${selectedUser.last_name || ''}`.trim()
+    : '';
+
   if (errorMessage && !workerInfo) {
     return (
-      <div className="flex items-center justify-center h-screen bg-gray-900 text-white">
-        <div className="text-center p-8 bg-gray-800 rounded-lg border border-red-500 shadow-2xl max-w-md">
-          <h3 className="text-2xl font-bold text-red-400 mb-4">❌ {errorMessage}</h3>
-          <button
-            onClick={() => navigate(-1)}
-            className="mt-4 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded transition"
+      <div
+        dir="rtl"
+        className={`flex items-center justify-center min-h-[85vh] p-4 ${
+          isDark
+            ? 'bg-tactical-canvas tactical-grid-dark text-slate-200'
+            : 'bg-tactical-lightCanvas tactical-grid-light text-slate-900'
+        }`}
+      >
+        <div
+          className={`p-6 border-r-4 border max-w-md w-full space-y-5 ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 border-r-tactical-danger'
+              : 'bg-tactical-lightSurface border-slate-900/15 border-r-red-600 shadow-sm'
+          }`}
+        >
+          <div
+            className={`flex items-center gap-2.5 text-sm font-black ${
+              isDark ? 'text-tactical-danger' : 'text-red-700'
+            }`}
           >
-            بازگشت
-          </button>
+            <FaExclamationTriangle className="text-base shrink-0" />
+            <span>{errorMessage}</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setErrorMessage('')}
+              className={`min-h-[40px] px-4 py-2 border rounded-sm text-xs font-black ${
+                isDark
+                  ? 'bg-tactical-cyan text-slate-950 border-tactical-cyan'
+                  : 'bg-brand-700 text-white border-brand-900'
+              }`}
+            >
+              تلاش مجدد با بازه دیگر
+            </button>
+
+            <button
+              type="button"
+              onClick={handleBack}
+              className={`min-h-[40px] px-4 py-2 border rounded-sm text-xs font-bold inline-flex items-center gap-2 ${
+                isDark
+                  ? 'bg-tactical-surface2 hover:bg-tactical-hover text-slate-200 border-slate-400/20'
+                  : 'bg-tactical-lightElevated hover:bg-slate-200 text-slate-800 border-slate-900/15'
+              }`}
+            >
+              <FaArrowRight className="text-[11px]" />
+              <span>بازگشت به پرونده کاربر</span>
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -654,103 +751,273 @@ const UserLocationHistory = () => {
     currentItem && currentItem.end_timestamp && currentItem.end_timestamp !== currentItem.timestamp;
 
   return (
-    <div className="flex flex-col h-screen w-full relative bg-gray-900">
+    <div
+      dir="rtl"
+      className={`flex flex-col h-[calc(100vh-56px)] w-full relative overflow-hidden ${
+        isDark ? 'bg-tactical-canvas text-slate-200' : 'bg-tactical-lightCanvas text-slate-900'
+      }`}
+    >
       <style>{`
         @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
         .sharp-popup .leaflet-popup-content-wrapper {
-          border-radius: 10px !important;
-          box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+          border-radius: 2px !important;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
         }
         .sharp-popup .leaflet-popup-tip { display: none; }
-        .scrollbar-hide::-webkit-scrollbar { display: none; }
-        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
       `}</style>
 
+      <header
+        className={`shrink-0 z-[500] px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-3 text-xs ${
+          isDark
+            ? 'bg-tactical-surface1 border-slate-400/20 text-slate-300'
+            : 'bg-tactical-lightSurface border-slate-900/15 text-slate-700 shadow-sm'
+        }`}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={`w-8 h-8 border flex items-center justify-center shrink-0 ${
+              isDark
+                ? 'bg-tactical-canvas border-tactical-cyan/40 text-tactical-cyan'
+                : 'bg-brand-50 border-brand-700/30 text-brand-700'
+            }`}
+          >
+            <FaMapMarkerAlt />
+          </div>
+
+          <nav aria-label="مسیر صفحه" className="min-w-0">
+            <ol className="flex items-center gap-2 min-w-0 overflow-hidden">
+              <li className="shrink-0">
+                <Link
+                  to="/admin/users"
+                  className={`font-bold transition-colors ${
+                    isDark ? 'hover:text-tactical-cyan' : 'hover:text-brand-700'
+                  }`}
+                >
+                  فهرست پرسنل
+                </Link>
+              </li>
+              <li className="opacity-40">/</li>
+              <li className="truncate">
+                <Link
+                  to={`/admin/users/${userId}`}
+                  className={`font-bold truncate block transition-colors ${
+                    isDark ? 'hover:text-tactical-cyan' : 'hover:text-brand-700'
+                  }`}
+                >
+                  {fullName ? `پرونده ${fullName}` : `پرونده کاربر ${formatPersianDigits(userId)}`}
+                </Link>
+              </li>
+              <li className="opacity-40">/</li>
+              <li className={`font-black shrink-0 ${isDark ? 'text-tactical-cyan' : 'text-brand-700'}`}>
+                تاریخچه موقعیت مکانی
+              </li>
+            </ol>
+          </nav>
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          {workerInfo && (
+            <div
+              className={`hidden sm:flex items-center gap-2 px-3 py-1.5 border text-xs font-bold ${
+                isDark
+                  ? 'bg-tactical-canvas border-tactical-cyan/30 text-tactical-cyan'
+                  : 'bg-brand-50 border-brand-600/30 text-brand-700'
+              }`}
+            >
+              <span>کد کارگری: {formatPersianDigits(workerInfo.worker_code)}</span>
+              {currentItem && (
+                <>
+                  <span className="opacity-40">|</span>
+                  <span>ساعت: {formatClockOnly(currentItem.timestamp)}</span>
+                </>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={handleBack}
+            className={`inline-flex items-center gap-2 min-h-[38px] px-4 py-1.5 border rounded-sm text-xs font-black transition-colors ${
+              isDark
+                ? 'bg-tactical-surface2 hover:bg-tactical-hover text-slate-100 border-slate-400/25'
+                : 'bg-tactical-lightElevated hover:bg-slate-200 text-slate-900 border-slate-900/20'
+            }`}
+          >
+            <FaArrowRight className="text-[11px]" />
+            <span>بازگشت به پرونده کاربر</span>
+          </button>
+        </div>
+      </header>
+
       {loading?.workerInfo && (
-        <div className="absolute inset-0 z-[1000] flex items-center justify-center bg-gray-900/80 backdrop-blur-sm text-white">
-          <div className="flex flex-col items-center gap-4">
-            <div className="w-12 h-12 border-4 border-white border-t-transparent rounded-full animate-spin" />
-            <p className="text-lg font-bold">در حال بارگذاری...</p>
+        <div className="absolute inset-0 z-[1000] flex items-center justify-center bg-tactical-canvas/80 backdrop-blur-sm">
+          <div
+            className={`px-8 py-6 border flex flex-col items-center gap-4 ${
+              isDark
+                ? 'bg-tactical-surface1 border-slate-400/20 text-slate-100'
+                : 'bg-white border-slate-300 text-slate-900'
+            }`}
+          >
+            <div
+              className={`w-9 h-9 border-2 border-t-transparent rounded-full animate-spin ${
+                isDark ? 'border-tactical-cyan' : 'border-brand-700'
+              }`}
+            />
+            <p className="text-xs font-black">در حال پردازش مختصات و بازسازی مسیر...</p>
           </div>
         </div>
       )}
 
-      <div className="relative w-full h-full z-0 isolate">
-        <div className="absolute top-4 right-4 z-[400] bg-white p-4 rounded-lg shadow-2xl border border-gray-300 max-w-sm">
+      <div className="relative flex-1 w-full z-0 isolate">
+        <div
+          className={`absolute top-4 right-4 z-[400] p-4 border rounded-sm shadow-lg max-w-xs w-full ${
+            isDark
+              ? 'bg-tactical-surface1/95 border-slate-400/20 text-slate-200 backdrop-blur'
+              : 'bg-tactical-lightSurface/95 border-slate-900/20 text-slate-900 backdrop-blur'
+          }`}
+        >
+          <div
+            className={`pb-2 mb-3 border-b text-xs font-black flex items-center justify-between ${
+              isDark ? 'border-slate-400/15 text-tactical-cyan' : 'border-slate-900/15 text-brand-700'
+            }`}
+          >
+            <span>فیلتر بازه زمانی ردیابی</span>
+            <span>پایش مسیر</span>
+          </div>
+
           <div className="flex flex-col gap-3">
-            <JalaliDatePicker
-              name="startDate"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              label="از تاریخ"
-            />
-            <JalaliDatePicker
-              name="endDate"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              label="تا تاریخ"
-            />
-            <div className="flex gap-2 mt-2">
+            <div>
+              <label className={`block mb-1 text-xs font-bold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                از تاریخ
+              </label>
+              <div
+                className={`w-full min-h-[40px] px-3 py-1.5 border rounded-sm flex items-center ${
+                  isDark
+                    ? 'bg-tactical-canvas border-slate-400/20'
+                    : 'bg-tactical-lightCanvas border-slate-900/20'
+                }`}
+              >
+                <JalaliDatePicker
+                  name="startDate"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  label=""
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className={`block mb-1 text-xs font-bold ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                تا تاریخ
+              </label>
+              <div
+                className={`w-full min-h-[40px] px-3 py-1.5 border rounded-sm flex items-center ${
+                  isDark
+                    ? 'bg-tactical-canvas border-slate-400/20'
+                    : 'bg-tactical-lightCanvas border-slate-900/20'
+                }`}
+              >
+                <JalaliDatePicker
+                  name="endDate"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  label=""
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-1">
               <button
+                type="button"
                 onClick={fetchHistory}
                 disabled={!startDate || !endDate}
-                className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white font-bold rounded text-sm transition"
+                className={`flex-1 min-h-[40px] px-3 py-2 border rounded-sm text-xs font-black inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                  isDark
+                    ? 'bg-tactical-cyan hover:bg-sky-300 text-slate-950 border-tactical-cyan'
+                    : 'bg-brand-700 hover:bg-brand-900 text-white border-brand-900'
+                }`}
               >
-                نمایش
+                <FaSearch className="text-[11px]" />
+                <span>نمایش مسیر</span>
               </button>
+
               <button
+                type="button"
                 onClick={handleReset}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded text-sm transition"
+                className={`min-h-[40px] px-3.5 py-2 border rounded-sm text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  isDark
+                    ? 'bg-tactical-danger/15 hover:bg-tactical-danger/25 text-tactical-danger border-tactical-danger/40'
+                    : 'bg-red-50 hover:bg-red-100 text-red-700 border-red-300'
+                }`}
               >
-                پاک کردن
+                <FaEraser className="text-[11px]" />
+                <span>پاک‌سازی</span>
               </button>
             </div>
           </div>
-          {errorMessage && <p className="text-red-600 text-xs mt-2 font-bold">{errorMessage}</p>}
-        </div>
 
-        {workerInfo && (
-          <div className="absolute top-4 left-14 z-[400] backdrop-blur px-3 py-2 flex items-center gap-2 text-xs shadow-lg bg-blue-900/90 border border-blue-400 text-blue-100 rounded">
-            <span className="text-lg">👷</span>
-            <span className="font-mono font-bold text-sm pt-0.5">کد: {workerInfo.worker_code}</span>
-            {currentItem && (
-              <>
-                <span className="text-lg">🕓</span>
-                <span className="font-mono font-bold text-sm pt-0.5">
-                  {formatClockOnly(currentItem.timestamp)}
-                </span>
-              </>
-            )}
-          </div>
-        )}
+          {errorMessage && (
+            <p className={`text-xs mt-2.5 font-bold ${isDark ? 'text-tactical-danger' : 'text-red-700'}`}>
+              {errorMessage}
+            </p>
+          )}
+        </div>
 
         <button
+          type="button"
           onClick={() => setIsSatelliteEnabled((prev) => !prev)}
-          className={`absolute bottom-36 left-4 z-[400] px-3 py-2 rounded shadow-xl font-bold text-xs flex items-center gap-2 transition-all ${
+          className={`absolute bottom-36 left-4 z-[400] min-h-[40px] px-3.5 py-2 border rounded-sm shadow-lg font-bold text-xs inline-flex items-center gap-2 transition-colors ${
             isSatelliteEnabled
-              ? 'bg-blue-600 text-white border-2 border-blue-400'
-              : 'bg-white text-gray-800 border-2 border-gray-300'
+              ? isDark
+                ? 'bg-tactical-cyan text-slate-950 border-tactical-cyan'
+                : 'bg-brand-700 text-white border-brand-900'
+              : isDark
+              ? 'bg-tactical-surface1 text-slate-200 border-slate-400/25 hover:bg-tactical-hover'
+              : 'bg-white text-slate-800 border-slate-900/20 hover:bg-slate-100'
           }`}
         >
-          {isSatelliteEnabled ? '🗺️ بستن ماهواره' : '🛰️ نقشه ماهواره'}
+          {isSatelliteEnabled ? <FaMap /> : <FaSatellite />}
+          <span>{isSatelliteEnabled ? 'نمای نقشه معابر' : 'نمای ماهواره‌ای'}</span>
         </button>
 
-        <div className="absolute bottom-36 right-4 z-[400] bg-white/90 text-gray-800 px-2 py-1 border border-gray-300 rounded text-xs font-mono font-bold shadow-md">
-          Zoom: {currentZoom}
+        <div
+          className={`absolute bottom-36 right-4 z-[400] px-2.5 py-1.5 border rounded-sm text-xs font-bold shadow-md ${
+            isDark
+              ? 'bg-tactical-surface1/95 text-slate-200 border-slate-400/20'
+              : 'bg-white/95 text-slate-800 border-slate-900/20'
+          }`}
+        >
+          بزرگ‌نمایی: {formatPersianDigits(currentZoom)}
         </div>
 
-        <div className="absolute bottom-48 right-4 z-[400] flex flex-col shadow-xl rounded overflow-hidden border border-gray-300">
+        <div
+          className={`absolute bottom-48 right-4 z-[400] flex flex-col shadow-lg rounded-sm overflow-hidden border ${
+            isDark ? 'border-slate-400/25' : 'border-slate-900/20'
+          }`}
+        >
           <button
+            type="button"
+            aria-label="بزرگ‌نمایی نقشه"
             onClick={() => mapInstanceRef.current?.zoomIn()}
-            className="w-8 h-8 bg-white text-gray-800 border-b border-gray-200 font-bold text-xl hover:bg-gray-100 flex justify-center items-center focus:outline-none"
+            className={`w-9 h-9 border-b flex justify-center items-center text-xs transition-colors ${
+              isDark
+                ? 'bg-tactical-surface1 hover:bg-tactical-hover text-slate-200 border-slate-400/20'
+                : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-200'
+            }`}
           >
-            +
+            <FaPlus />
           </button>
           <button
+            type="button"
+            aria-label="کوچک‌نمایی نقشه"
             onClick={() => mapInstanceRef.current?.zoomOut()}
-            className="w-8 h-8 bg-white text-gray-800 font-bold text-2xl hover:bg-gray-100 flex justify-center items-center focus:outline-none pb-1"
+            className={`w-9 h-9 flex justify-center items-center text-xs transition-colors ${
+              isDark
+                ? 'bg-tactical-surface1 hover:bg-tactical-hover text-slate-200'
+                : 'bg-white hover:bg-slate-100 text-slate-800'
+            }`}
           >
-            -
+            <FaMinus />
           </button>
         </div>
 
@@ -760,87 +1027,133 @@ const UserLocationHistory = () => {
             height: '100%',
             width: '100%',
             zIndex: 0,
-            backgroundColor: '#f3f4f6',
+            backgroundColor: isDark ? '#05070A' : '#F3F5F8',
           }}
         />
 
         {workerInfo && timelineItems.length === 0 && !loading?.workerInfo && (
-          <div className="absolute bottom-0 left-0 w-full z-[400] bg-gray-900/90 text-red-300 text-center py-2 text-sm">
-            در بازه‌ی انتخاب‌شده هیچ موقعیت یا وضعیتی ثبت نشده است.
+          <div
+            className={`absolute bottom-0 left-0 w-full z-[400] border-t py-3 px-4 text-center text-xs font-bold ${
+              isDark
+                ? 'bg-tactical-surface1/95 border-tactical-danger/40 text-tactical-danger'
+                : 'bg-white/95 border-red-300 text-red-700'
+            }`}
+          >
+            در بازه زمانی انتخاب‌شده هیچ موقعیت مکانی یا رویدادی ثبت نشده است.
           </div>
         )}
 
         {timelineItems.length > 0 && currentItem && (
-          <div className="absolute bottom-0 left-0 w-full z-[400] bg-gray-900/95 backdrop-blur border-t border-gray-700 px-4 py-3 pb-6 md:pb-3">
-            <div className="max-w-4xl mx-auto w-full flex flex-col gap-2">
+          <div
+            className={`absolute bottom-0 left-0 w-full z-[400] backdrop-blur border-t px-4 py-3 ${
+              isDark
+                ? 'bg-tactical-surface1/95 border-slate-400/20 text-slate-200'
+                : 'bg-tactical-lightSurface/95 border-slate-900/20 text-slate-900'
+            }`}
+          >
+            <div className="max-w-5xl mx-auto w-full flex flex-col gap-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold ${currentItem.meta.bgClass}`}
+                  className={`flex flex-wrap items-center gap-2 px-3 py-1 rounded-sm border text-xs font-bold ${currentItem.meta.bgClass}`}
                 >
                   <span>{currentItem.meta.icon}</span>
                   <span>{currentItem.meta.label}</span>
-                  <span className="opacity-60">|</span>
-                  <span className="font-mono text-[11px]" dir="ltr">
+                  <span className="opacity-50">|</span>
+                  <span className="text-[11px]">
                     {currentHasRange
-                      ? `${formatClockOnly(currentItem.timestamp)} → ${formatClockOnly(currentItem.end_timestamp)}`
+                      ? `از ${formatClockOnly(currentItem.timestamp)} تا ${formatClockOnly(
+                          currentItem.end_timestamp
+                        )}`
                       : formatHistoryTime(currentItem.timestamp)}
                   </span>
                   {currentDurationText && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/30">
+                    <span className="text-[11px] px-1.5 py-0.5 rounded-sm bg-black/30">
                       {currentDurationText}
                     </span>
                   )}
                 </div>
 
                 {issueIndices.length > 0 && (
-                  <div className="flex items-center gap-1 text-[11px]">
+                  <div className="flex items-center gap-1.5 text-xs">
                     <button
+                      type="button"
                       onClick={() => jumpToIssue('prev')}
-                      className="px-2 py-1 rounded-md bg-gray-800 hover:bg-gray-700 text-amber-300 border border-gray-700 font-bold"
+                      className={`min-h-[32px] px-2.5 py-1 rounded-sm border font-bold inline-flex items-center gap-1 ${
+                        isDark
+                          ? 'bg-tactical-surface2 hover:bg-tactical-hover text-tactical-amber border-slate-400/20'
+                          : 'bg-white hover:bg-slate-100 text-amber-800 border-slate-300'
+                      }`}
                     >
-                      ◀ قبلی
+                      <FaStepForward className="text-[10px]" />
+                      <span>رویداد قبلی</span>
                     </button>
-                    <span className="px-2 py-1 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-300 font-bold">
-                      {issueIndices.length} رخداد
-                    </span>
-                    <button
-                      onClick={() => jumpToIssue('next')}
-                      className="px-2 py-1 rounded-md bg-gray-800 hover:bg-gray-700 text-amber-300 border border-gray-700 font-bold"
+
+                    <span
+                      className={`min-h-[32px] px-2.5 py-1 rounded-sm border font-black inline-flex items-center ${
+                        isDark
+                          ? 'bg-tactical-amber/15 border-tactical-amber/40 text-tactical-amber'
+                          : 'bg-amber-50 border-amber-400 text-amber-800'
+                      }`}
                     >
-                      بعدی ▶
+                      {formatPersianDigits(issueIndices.length)} رویداد ثبت‌شده
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => jumpToIssue('next')}
+                      className={`min-h-[32px] px-2.5 py-1 rounded-sm border font-bold inline-flex items-center gap-1 ${
+                        isDark
+                          ? 'bg-tactical-surface2 hover:bg-tactical-hover text-tactical-amber border-slate-400/20'
+                          : 'bg-white hover:bg-slate-100 text-amber-800 border-slate-300'
+                      }`}
+                    >
+                      <span>رویداد بعدی</span>
+                      <FaStepBackward className="text-[10px]" />
                     </button>
                   </div>
                 )}
               </div>
 
-              <div className="flex justify-between items-center px-1">
-                <div className="flex items-center gap-2 text-xs text-gray-300">
+              <div className="flex flex-wrap justify-between items-center gap-2 px-1 text-xs">
+                <div className="flex items-center gap-3">
                   <button
+                    type="button"
+                    aria-label={isPlaying ? 'توقف پخش مسیر' : 'پخش خودکار مسیر'}
                     onClick={() => setIsPlaying(!isPlaying)}
-                    className={`w-7 h-7 flex items-center justify-center rounded-full text-white transition-colors ${
-                      isPlaying ? 'bg-amber-500 hover:bg-amber-600' : 'bg-blue-600 hover:bg-blue-700'
+                    className={`w-8 h-8 flex items-center justify-center rounded-sm border text-xs transition-colors ${
+                      isPlaying
+                        ? isDark
+                          ? 'bg-tactical-amber text-slate-950 border-tactical-amber'
+                          : 'bg-amber-600 text-white border-amber-700'
+                        : isDark
+                        ? 'bg-tactical-cyan text-slate-950 border-tactical-cyan'
+                        : 'bg-brand-700 text-white border-brand-900'
                     }`}
                   >
-                    {isPlaying ? '⏸' : '▶'}
+                    {isPlaying ? <FaPause /> : <FaPlay />}
                   </button>
+
                   <span>
-                    مسافت:{' '}
-                    <span className="font-mono font-bold text-green-400">
-                      {Math.round(currentDistanceMeters)} / {Math.round(totalDistanceMeters)} m
-                    </span>
+                    مسافت پیموده‌شده:{' '}
+                    <strong className={isDark ? 'text-tactical-emerald' : 'text-emerald-700'}>
+                      {formatPersianDigits(Math.round(currentDistanceMeters))} از{' '}
+                      {formatPersianDigits(Math.round(totalDistanceMeters))} متر
+                    </strong>
                   </span>
                 </div>
-                <div className="text-xs text-gray-300">
-                  قدم‌ها:{' '}
-                  <span className="font-mono font-bold text-amber-500">
-                    {Math.round(currentDistanceMeters / 0.75)}
-                  </span>
+
+                <div>
+                  گام‌های تقریبی:{' '}
+                  <strong className={isDark ? 'text-tactical-amber' : 'text-amber-700'}>
+                    {formatPersianDigits(Math.round(currentDistanceMeters / 0.75))} گام
+                  </strong>
                 </div>
               </div>
 
               <div className="relative flex items-center w-full h-4 cursor-pointer" dir="ltr">
                 <input
                   type="range"
+                  aria-label="خط زمانی موقعیت‌های ثبت‌شده"
                   min={0}
                   max={maxIndex}
                   value={clampedIndex}
@@ -850,7 +1163,11 @@ const UserLocationHistory = () => {
                   }}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-30 m-0"
                 />
-                <div className="absolute w-full h-1.5 bg-gray-700 rounded-full overflow-hidden pointer-events-none z-0">
+                <div
+                  className={`absolute w-full h-1.5 rounded-sm overflow-hidden pointer-events-none z-0 ${
+                    isDark ? 'bg-slate-700' : 'bg-slate-300'
+                  }`}
+                >
                   <div
                     className="h-full bg-gradient-to-r from-red-500 to-amber-400 transition-all duration-75"
                     style={{ width: `${progressPercent}%` }}
@@ -863,7 +1180,7 @@ const UserLocationHistory = () => {
                     return (
                       <div
                         key={idx}
-                        className="absolute w-1.5 h-2.5 rounded-full pointer-events-none z-10 -translate-x-1/2"
+                        className="absolute w-1.5 h-2.5 rounded-sm pointer-events-none z-10 -translate-x-1/2"
                         style={{ left: `${pos}%`, backgroundColor: color }}
                       />
                     );
@@ -877,12 +1194,28 @@ const UserLocationHistory = () => {
                 />
               </div>
 
-              <div className="flex justify-between text-[10px] sm:text-xs text-gray-400 font-mono" dir="ltr">
-                <span>{formatClockOnly(timelineItems[0]?.timestamp)}</span>
-                <span className="font-bold text-white bg-gray-800 px-2 py-0.5 rounded border border-gray-600">
-                  {clampedIndex + 1} / {timelineItems.length}
+              <div
+                className={`flex justify-between text-[11px] font-bold ${
+                  isDark ? 'text-slate-400' : 'text-slate-600'
+                }`}
+              >
+                <span>شروع: {formatClockOnly(timelineItems[0]?.timestamp)}</span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-sm border ${
+                    isDark
+                      ? 'bg-tactical-canvas text-slate-200 border-slate-400/20'
+                      : 'bg-white text-slate-800 border-slate-300'
+                  }`}
+                >
+                  نقطه {formatPersianDigits(clampedIndex + 1)} از{' '}
+                  {formatPersianDigits(timelineItems.length)}
                 </span>
-                <span>{formatClockOnly(timelineItems[maxIndex]?.end_timestamp || timelineItems[maxIndex]?.timestamp)}</span>
+                <span>
+                  پایان:{' '}
+                  {formatClockOnly(
+                    timelineItems[maxIndex]?.end_timestamp || timelineItems[maxIndex]?.timestamp
+                  )}
+                </span>
               </div>
             </div>
           </div>

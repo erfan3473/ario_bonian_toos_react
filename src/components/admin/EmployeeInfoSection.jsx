@@ -1,40 +1,12 @@
-
-// src/components/admin/EmployeeInfoSection.jsx
 import React from 'react';
 import PropTypes from 'prop-types';
+import { useSelector } from 'react-redux';
 import JalaliDatePicker from '../JalaliDatePicker';
 import { formatJalaliDate } from '../../utils/dateUtils';
+import { FaIdCard, FaChevronDown } from 'react-icons/fa';
 
-// ================= InfoField =================
-const InfoField = ({ label, value, isNumber = false }) => {
-  const hasValue = value !== null && value !== undefined && value !== '';
-
-  return (
-    <div className="mb-2">
-      <label className="block text-[10px] text-gray-500 mb-0.5">
-        {label}
-      </label>
-      <div
-        className={`text-sm font-medium text-gray-900 border-b border-gray-100 pb-1 ${
-          isNumber ? 'font-mono' : ''
-        }`}
-      >
-        {hasValue ? value : '-'}
-        {isNumber && hasValue ? ' ریال' : ''}
-      </div>
-    </div>
-  );
-};
-
-InfoField.propTypes = {
-  label: PropTypes.string.isRequired,
-  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  isNumber: PropTypes.bool,
-};
-
-// ================= Constants =================
 const EDUCATION_OPTIONS = [
-  { value: '', label: '-- انتخاب کنید --' },
+  { value: '', label: 'انتخاب مقطع تحصیلی' },
   { value: 'ELEMENTARY', label: 'پایان ابتدایی' },
   { value: 'MIDDLE', label: 'پایان راهنمایی (سیکل)' },
   { value: 'DIPLOMA', label: 'دیپلم' },
@@ -58,78 +30,134 @@ const MILITARY_OPTIONS = {
   NOT_APPLICABLE: 'مشمول نیست',
 };
 
-// ================= Main Component =================
+const formatPersianDigits = (value) => {
+  if (value === null || value === undefined || value === '') return '-';
+  return String(value).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[digit]);
+};
+
 const EmployeeInfoSection = ({
   formData,
   isViewMode,
   handleInputChange,
+  handleDateChange,
+  isDark: isDarkProp,
 }) => {
+  const reduxMode = useSelector((state) => state.theme?.mode || 'dark');
+  const isDark = typeof isDarkProp === 'boolean' ? isDarkProp : reduxMode === 'dark';
+
+  const inputBaseClass = `w-full min-h-[42px] px-3.5 py-2.5 text-sm border rounded-sm transition-colors focus:outline-none focus:ring-1 ${
+    isDark
+      ? 'bg-tactical-canvas text-slate-100 border-slate-400/20 focus:border-tactical-cyan focus:ring-tactical-cyan/40 placeholder-slate-500'
+      : 'bg-tactical-lightCanvas text-slate-900 border-slate-900/20 focus:border-brand-700 focus:ring-brand-700/30 placeholder-slate-400'
+  }`;
+
+  const selectBaseClass = `w-full min-h-[42px] pl-9 pr-3.5 py-2.5 text-sm border rounded-sm appearance-none transition-colors focus:outline-none focus:ring-1 ${
+    isDark
+      ? 'bg-tactical-canvas text-slate-100 border-slate-400/20 focus:border-tactical-cyan focus:ring-tactical-cyan/40'
+      : 'bg-tactical-lightCanvas text-slate-900 border-slate-900/20 focus:border-brand-700 focus:ring-brand-700/30'
+  }`;
+
+  const labelClass = `block mb-1.5 text-xs font-bold ${
+    isDark ? 'text-slate-300' : 'text-slate-700'
+  }`;
+
+  const readOnlyCell = (label, value) => (
+    <div
+      className={`p-3 border ${
+        isDark
+          ? 'bg-tactical-canvas border-slate-400/15'
+          : 'bg-white border-slate-900/10'
+      }`}
+    >
+      <span className={`block text-[11px] mb-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+        {label}
+      </span>
+      <span className="text-sm font-black block">{value || '-'}</span>
+    </div>
+  );
+
+  const onDateFieldChange = (val) => {
+    if (handleDateChange) {
+      handleDateChange('birth_date', val);
+    } else if (handleInputChange) {
+      handleInputChange({
+        target: {
+          name: 'birth_date',
+          value: val && typeof val === 'object' && val.target ? val.target.value : val || '',
+        },
+      });
+    }
+  };
+
   return (
-    <section className="border border-gray-300 rounded-sm p-4 relative">
-      {/* Title */}
-      <div className="absolute -top-3 right-4 bg-white px-2 text-xs font-bold text-gray-700">
-        الف) مشخصات کارگر
+    <section
+      className={`border p-5 space-y-4 ${
+        isDark
+          ? 'bg-tactical-surface2 border-slate-400/15'
+          : 'bg-tactical-lightCanvas border-slate-900/15'
+      }`}
+    >
+      <div
+        className={`flex items-center justify-between pb-2.5 border-b text-xs font-bold ${
+          isDark ? 'border-slate-400/15 text-slate-300' : 'border-slate-900/15 text-slate-700'
+        }`}
+      >
+        <span className="flex items-center gap-2">
+          <FaIdCard className={isDark ? 'text-tactical-cyan' : 'text-brand-700'} />
+          <span>بخش اول | مشخصات هویتی و سجلی کارگر</span>
+        </span>
+        <span className={isDark ? 'text-tactical-cyan' : 'text-brand-700'}>طرف دوم قرارداد</span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-2">
-        {/* Row 1 */}
-        <div>
-          <InfoField label="نام" value={formData.first_name} />
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+        {readOnlyCell('نام', formData.first_name)}
+        {readOnlyCell('نام خانوادگی', formData.last_name)}
+        {readOnlyCell('نام پدر', formData.father_name)}
+        {readOnlyCell('کد ملی', formatPersianDigits(formData.code_meli))}
 
-        <div>
-          <InfoField label="نام خانوادگی" value={formData.last_name} />
-        </div>
-
-        <div>
-          <InfoField label="نام پدر" value={formData.father_name} />
-        </div>
-
-        <div>
-          <InfoField label="کد ملی" value={formData.code_meli} />
-        </div>
-
-        {/* Row 2 */}
         <div>
           {isViewMode ? (
-            <div className="mb-2">
-              <label className="block text-[10px] text-gray-500 mb-0.5">
-                تاریخ تولد
-              </label>
-              <div className="text-sm font-medium text-gray-900 border-b border-gray-100 pb-1">
-                {formatJalaliDate(formData.birth_date) || '-'}
-              </div>
-              {formData.birth_date && (
-                <div className="text-[9px] text-gray-400 mt-1">
-                  ({formData.birth_date})
-                </div>
-              )}
-            </div>
+            readOnlyCell(
+              'تاریخ تولد',
+              formData.birth_date ? formatPersianDigits(formatJalaliDate(formData.birth_date)) : '-'
+            )
           ) : (
-            <JalaliDatePicker
-              name="birth_date"
-              value={formData.birth_date}
-              onChange={handleInputChange}
-              label="تاریخ تولد 📅"
-            />
+            <div>
+              <label className={labelClass}>تاریخ تولد</label>
+              <div
+                className={`w-full min-h-[42px] px-3 py-2 border rounded-sm transition-colors flex items-center ${
+                  isDark
+                    ? 'bg-tactical-canvas border-slate-400/20 focus-within:border-tactical-cyan'
+                    : 'bg-white border-slate-900/20 focus-within:border-brand-700'
+                }`}
+              >
+                <JalaliDatePicker
+                  name="birth_date"
+                  value={formData.birth_date}
+                  onChange={onDateFieldChange}
+                  label=""
+                />
+              </div>
+            </div>
           )}
         </div>
 
         <div>
           {isViewMode ? (
-            <InfoField label="محل تولد" value={formData.birth_place} />
+            readOnlyCell('محل تولد', formData.birth_place)
           ) : (
             <div>
-              <label className="block text-xs text-gray-500 mb-1">
+              <label htmlFor="scheme_birth_place" className={labelClass}>
                 محل تولد
               </label>
               <input
+                id="scheme_birth_place"
                 type="text"
                 name="birth_place"
                 value={formData.birth_place || ''}
                 onChange={handleInputChange}
-                placeholder="مثال: تهران"
-                className="w-full border border-gray-300 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
+                placeholder="شهر محل تولد"
+                className={inputBaseClass}
               />
             </div>
           )}
@@ -137,101 +165,152 @@ const EmployeeInfoSection = ({
 
         <div>
           {isViewMode ? (
-            <InfoField label="وضعیت تأهل" value={MARITAL_OPTIONS[formData.marital_status]} />
+            readOnlyCell('محل صدور شناسنامه', formData.issuance_place)
           ) : (
             <div>
-              <label className="block text-xs text-gray-500 mb-1">
-                وضعیت تأهل
+              <label htmlFor="scheme_issuance_place" className={labelClass}>
+                محل صدور شناسنامه
               </label>
-              <select
-                name="marital_status"
-                value={formData.marital_status || ''}
+              <input
+                id="scheme_issuance_place"
+                type="text"
+                name="issuance_place"
+                value={formData.issuance_place || ''}
                 onChange={handleInputChange}
-                className="w-full border border-gray-300 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
-              >
-                <option value="">-- انتخاب کنید --</option>
-                {Object.entries(MARITAL_OPTIONS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+                placeholder="شهر محل صدور"
+                className={inputBaseClass}
+              />
             </div>
           )}
         </div>
 
         <div>
           {isViewMode ? (
-            <InfoField label="وضعیت نظام وظیفه" value={MILITARY_OPTIONS[formData.military_status]} />
+            readOnlyCell('وضعیت تأهل', MARITAL_OPTIONS[formData.marital_status])
           ) : (
             <div>
-              <label className="block text-xs text-gray-500 mb-1">
+              <label htmlFor="scheme_marital_status" className={labelClass}>
+                وضعیت تأهل
+              </label>
+              <div className="relative">
+                <select
+                  id="scheme_marital_status"
+                  name="marital_status"
+                  value={formData.marital_status || ''}
+                  onChange={handleInputChange}
+                  className={selectBaseClass}
+                >
+                  <option value="">انتخاب وضعیت تأهل</option>
+                  {Object.entries(MARITAL_OPTIONS).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <FaChevronDown className="absolute left-3 top-1/2 -translate-y-1/2 text-xs pointer-events-none opacity-60" />
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div>
+          {isViewMode ? (
+            readOnlyCell('تعداد اولاد مشمول', formatPersianDigits(formData.children_count ?? 0))
+          ) : (
+            <div>
+              <label htmlFor="scheme_children_count" className={labelClass}>
+                تعداد اولاد مشمول
+              </label>
+              <input
+                id="scheme_children_count"
+                type="number"
+                min="0"
+                dir="ltr"
+                name="children_count"
+                value={formData.children_count ?? 0}
+                onChange={handleInputChange}
+                className={`${inputBaseClass} text-left`}
+              />
+            </div>
+          )}
+        </div>
+
+        <div>
+          {isViewMode ? (
+            readOnlyCell('وضعیت نظام وظیفه', MILITARY_OPTIONS[formData.military_status])
+          ) : (
+            <div>
+              <label htmlFor="scheme_military_status" className={labelClass}>
                 وضعیت نظام وظیفه
               </label>
-              <select
-                name="military_status"
-                value={formData.military_status || ''}
-                onChange={handleInputChange}
-                className="w-full border border-gray-300 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
-              >
-                <option value="">-- انتخاب کنید --</option>
-                {Object.entries(MILITARY_OPTIONS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="scheme_military_status"
+                  name="military_status"
+                  value={formData.military_status || ''}
+                  onChange={handleInputChange}
+                  className={selectBaseClass}
+                >
+                  <option value="">انتخاب وضعیت سربازی</option>
+                  {Object.entries(MILITARY_OPTIONS).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+                <FaChevronDown className="absolute left-3 top-1/2 -translate-y-1/2 text-xs pointer-events-none opacity-60" />
+              </div>
             </div>
           )}
         </div>
 
-        {/* Row 3 */}
-        <div className="md:col-span-2">
+        <div>
           {isViewMode ? (
-            <InfoField
-              label="مدرک تحصیلی"
-              value={
-                EDUCATION_OPTIONS.find(
-                  (opt) => opt.value === formData.education
-                )?.label
-              }
-            />
+            readOnlyCell(
+              'آخرین مدرک تحصیلی',
+              EDUCATION_OPTIONS.find((opt) => opt.value === formData.education_level)?.label
+            )
           ) : (
             <div>
-              <label className="block text-xs text-gray-500 mb-1">
-                مدرک تحصیلی
+              <label htmlFor="scheme_education_level" className={labelClass}>
+                آخرین مدرک تحصیلی
               </label>
-              <select
-                name="education"
-                value={formData.education || ''}
-                onChange={handleInputChange}
-                className="w-full border border-gray-300 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
-              >
-                {EDUCATION_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="scheme_education_level"
+                  name="education_level"
+                  value={formData.education_level || ''}
+                  onChange={handleInputChange}
+                  className={selectBaseClass}
+                >
+                  {EDUCATION_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <FaChevronDown className="absolute left-3 top-1/2 -translate-y-1/2 text-xs pointer-events-none opacity-60" />
+              </div>
             </div>
           )}
         </div>
 
-        <div className="md:col-span-2">
+        <div>
           {isViewMode ? (
-            <InfoField label="رشته تحصیلی" value={formData.field_of_study} />
+            readOnlyCell('رشته تحصیلی', formData.education_field)
           ) : (
             <div>
-              <label className="block text-xs text-gray-500 mb-1">
+              <label htmlFor="scheme_education_field" className={labelClass}>
                 رشته تحصیلی
               </label>
               <input
+                id="scheme_education_field"
                 type="text"
-                name="field_of_study"
-                value={formData.field_of_study || ''}
+                name="education_field"
+                value={formData.education_field || ''}
                 onChange={handleInputChange}
-                placeholder="مثال: مهندسی نرم‌افزار"
-                className="w-full border border-gray-300 rounded-sm px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
+                placeholder="عنوان رشته تحصیلی"
+                className={inputBaseClass}
               />
             </div>
           )}
@@ -245,6 +324,8 @@ EmployeeInfoSection.propTypes = {
   formData: PropTypes.object.isRequired,
   isViewMode: PropTypes.bool,
   handleInputChange: PropTypes.func,
+  handleDateChange: PropTypes.func,
+  isDark: PropTypes.bool,
 };
 
 export default EmployeeInfoSection;
