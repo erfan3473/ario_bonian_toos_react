@@ -1,20 +1,32 @@
-// src/screens/ProjectEditScreen.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   fetchProjectDetail,
   updateProject,
   clearError,
 } from '../features/projects/projectSlice';
-import Loader from '../components/Loader';
-import Message from '../components/Message';
 import JalaliDatePicker from '../components/common/JalaliDatePicker';
+import {
+  FaEdit,
+  FaArrowRight,
+  FaSave,
+  FaCheckCircle,
+  FaExclamationTriangle,
+  FaDrawPolygon,
+} from 'react-icons/fa';
+
+const formatPersianDigits = (value) => {
+  if (value === null || value === undefined || value === '') return '';
+  return String(value).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[digit]);
+};
 
 function ProjectEditScreen() {
   const { id } = useParams();
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const errorAlertRef = useRef(null);
 
   const [name, setName] = useState('');
   const [locationText, setLocationText] = useState('');
@@ -24,58 +36,68 @@ function ProjectEditScreen() {
   const [localError, setLocalError] = useState(null);
   const [localSuccess, setLocalSuccess] = useState(false);
 
-  const { selectedProject, loading } = useSelector((state) => state.projects);
-  const mode = useSelector((state) => state.theme?.mode || "dark");
-  const isDark = mode === "dark";
+  const { selectedProject, mutationLoading, mutationError } = useSelector(
+    (state) => state.projects || {}
+  );
+  const mode = useSelector((state) => state.theme?.mode || 'dark');
+  const isDark = mode === 'dark';
 
   useEffect(() => {
+    dispatch(clearError());
     if (id) {
       dispatch(fetchProjectDetail(id));
     }
+    return () => {
+      dispatch(clearError());
+    };
   }, [dispatch, id]);
 
   useEffect(() => {
-    if (selectedProject.data) {
+    if (selectedProject?.data) {
       const project = selectedProject.data;
       setName(project.name || '');
       setLocationText(project.location_text || '');
       setStartDate(project.start_date || '');
       setEndDate(project.end_date || '');
-      setIsActive(project.is_active !== undefined ? project.is_active : true);
+      setIsActive(project.is_active !== undefined ? Boolean(project.is_active) : true);
     }
-  }, [selectedProject.data]);
+  }, [selectedProject?.data]);
 
   useEffect(() => {
     if (localSuccess) {
       const timer = setTimeout(() => {
         navigate('/projects');
-      }, 1500);
+      }, 1200);
       return () => clearTimeout(timer);
     }
   }, [localSuccess, navigate]);
 
-  useEffect(() => {
-    return () => {
-      dispatch(clearError());
-    };
-  }, [dispatch]);
-
   const submitHandler = async (e) => {
     e.preventDefault();
     setLocalError(null);
+    dispatch(clearError());
 
     if (!name.trim()) {
-      setLocalError('نام پروژه الزامی است');
+      const msg = 'وارد کردن نام پروژه الزامی است.';
+      setLocalError(msg);
+      toast.error(msg);
+      errorAlertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
     if (!startDate) {
-      setLocalError('تاریخ شروع الزامی است');
+      const msg = 'انتخاب تاریخ شروع پروژه الزامی است.';
+      setLocalError(msg);
+      toast.error(msg);
+      errorAlertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
-    if (endDate && new Date(endDate) <= new Date(startDate)) {
-      setLocalError('تاریخ پایان باید بعد از تاریخ شروع باشد');
+    if (endDate && new Date(endDate) < new Date(startDate)) {
+      const msg = 'تاریخ پایان پروژه نمی‌تواند قبل از تاریخ شروع باشد.';
+      setLocalError(msg);
+      toast.error(msg);
+      errorAlertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
@@ -88,181 +110,438 @@ function ProjectEditScreen() {
     };
 
     try {
-      const result = await dispatch(
-        updateProject({ projectId: id, projectData })
-      ).unwrap();
-
-      console.log('✅ پروژه با موفقیت آپدیت شد:', result);
+      await dispatch(updateProject({ projectId: id, projectData })).unwrap();
       setLocalSuccess(true);
+      toast.success('تغییرات پروژه با موفقیت ذخیره شد.', {
+        id: 'project-edit-success',
+        duration: 3500,
+      });
     } catch (err) {
-      console.error('❌ خطا در آپدیت پروژه:', err);
-      setLocalError(err || 'خطا در ویرایش پروژه');
+      const msg = typeof err === 'string' ? err : 'خطا در ویرایش اطلاعات پروژه';
+      setLocalError(msg);
+      toast.error(msg, { id: 'project-edit-error', duration: 5000 });
+      errorAlertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   };
 
-  if (selectedProject.loading) {
+  if (selectedProject?.loading) {
     return (
-      <div className={`min-h-screen flex justify-center items-center ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
-        <Loader />
+      <div
+        dir="rtl"
+        className={`min-h-[75vh] flex items-center justify-center p-4 ${
+          isDark
+            ? 'bg-tactical-canvas tactical-grid-dark'
+            : 'bg-tactical-lightCanvas tactical-grid-light'
+        }`}
+      >
+        <div
+          className={`px-8 py-6 border flex flex-col items-center gap-4 ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 text-slate-200'
+              : 'bg-tactical-lightSurface border-slate-900/15 text-slate-800'
+          }`}
+        >
+          <div
+            className={`w-8 h-8 border-2 border-t-transparent rounded-full animate-spin ${
+              isDark ? 'border-tactical-cyan' : 'border-brand-700'
+            }`}
+          />
+          <div className="text-xs font-bold tracking-wide">
+            در حال فراخوانی پرونده پروژه...
+          </div>
+        </div>
       </div>
     );
   }
 
-  if (selectedProject.error && !selectedProject.data) {
+  if (selectedProject?.error && !selectedProject?.data) {
     return (
-      <div className={`min-h-screen p-6 flex flex-col items-center pt-20 ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
-        <div className="w-full max-w-2xl">
-          <Message variant="danger">
-            {selectedProject.error}
-          </Message>
-          <button
-            onClick={() => navigate('/projects')}
-            className={`mt-6 py-3 px-8 rounded-xl font-bold transition-all shadow-md ${
-              isDark ? 'bg-gray-700 hover:bg-gray-600 text-white' : 'bg-gray-200 hover:bg-gray-300 text-gray-800'
+      <div
+        dir="rtl"
+        className={`min-h-[65vh] flex items-center justify-center p-4 ${
+          isDark
+            ? 'bg-tactical-canvas tactical-grid-dark'
+            : 'bg-tactical-lightCanvas tactical-grid-light'
+        }`}
+      >
+        <div
+          className={`p-6 border-r-4 border max-w-md w-full space-y-4 ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 border-r-tactical-danger text-slate-200'
+              : 'bg-tactical-lightSurface border-slate-900/15 border-r-red-600 text-slate-800'
+          }`}
+        >
+          <div
+            className={`flex items-center gap-2.5 text-sm font-black ${
+              isDark ? 'text-tactical-danger' : 'text-red-700'
             }`}
           >
-            بازگشت به لیست پروژه‌ها
+            <FaExclamationTriangle />
+            <span>{selectedProject.error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/projects')}
+            className={`min-h-[40px] px-4 py-2 border rounded-sm text-xs font-bold inline-flex items-center gap-2 ${
+              isDark
+                ? 'bg-tactical-surface2 hover:bg-tactical-hover text-slate-200 border-slate-400/20'
+                : 'bg-tactical-lightElevated hover:bg-slate-200 text-slate-800 border-slate-900/15'
+            }`}
+          >
+            <FaArrowRight className="text-[11px]" />
+            <span>بازگشت به فهرست پروژه‌ها</span>
           </button>
         </div>
       </div>
     );
   }
 
+  const inputBaseClass = `w-full min-h-[42px] px-3.5 py-2.5 text-sm border rounded-sm transition-colors focus:outline-none focus:ring-1 ${
+    isDark
+      ? 'bg-tactical-canvas text-slate-100 border-slate-400/20 focus:border-tactical-cyan focus:ring-tactical-cyan/40 placeholder-slate-500'
+      : 'bg-tactical-lightCanvas text-slate-900 border-slate-900/20 focus:border-brand-700 focus:ring-brand-700/30 placeholder-slate-400'
+  }`;
+
+  const labelClass = `block mb-1.5 text-xs font-bold ${
+    isDark ? 'text-slate-300' : 'text-slate-700'
+  }`;
+
+  const combinedError = localError || mutationError;
+
   return (
-    <div className={`min-h-[80vh] flex items-center justify-center p-4 transition-colors duration-300 ${isDark ? 'bg-gray-900' : 'bg-gray-50'}`}>
-      <div className={`w-full max-w-2xl mx-auto rounded-2xl shadow-2xl p-6 md:p-8 transition-all duration-300 border-2 ${
-        isDark ? 'bg-gray-800/80 border-blue-700' : 'bg-white border-blue-600'
-      }`}>
-        <h1 className={`text-2xl md:text-3xl font-black mb-8 pb-4 border-b flex items-center gap-3 ${
-          isDark ? 'text-white border-gray-700' : 'text-gray-800 border-gray-200'
-        }`}>
-          <span className="text-yellow-500 text-3xl">✏️</span> ویرایش پروژه: {selectedProject.data?.name}
-        </h1>
-
-        {localError && <Message variant="danger">{localError}</Message>}
-
-        {localSuccess && (
-          <Message variant="success">
-            تغییرات پروژه با موفقیت ذخیره شد! در حال انتقال...
-          </Message>
-        )}
-
-        {loading && <div className="my-4"><Loader /></div>}
-
-        <form onSubmit={submitHandler} className="space-y-6">
-          <div>
-            <label className={`block mb-2 font-bold text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-              نام پروژه <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className={`w-full p-3.5 rounded-xl border-2 focus:outline-none focus:ring-0 transition-colors ${
-                isDark 
-                  ? 'bg-gray-700 text-white border-gray-600 focus:border-blue-500' 
-                  : 'bg-gray-50 text-gray-900 border-gray-200 focus:border-blue-500'
-              }`}
-              placeholder="مثال: ساختمان مسکونی تهران"
-              required
-            />
-          </div>
-
-          <div>
-            <label className={`block mb-2 font-bold text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-              موقعیت مکانی
-            </label>
-            <input
-              type="text"
-              value={locationText}
-              onChange={(e) => setLocationText(e.target.value)}
-              className={`w-full p-3.5 rounded-xl border-2 focus:outline-none focus:ring-0 transition-colors ${
-                isDark 
-                  ? 'bg-gray-700 text-white border-gray-600 focus:border-blue-500' 
-                  : 'bg-gray-50 text-gray-900 border-gray-200 focus:border-blue-500'
-              }`}
-              placeholder="مثال: تهران، خیابان ولیعصر"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="relative z-20">
-              <label className={`block mb-2 font-bold text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-                تاریخ شروع <span className="text-red-500">*</span>
-              </label>
-              <div className={`w-full px-3 py-3 rounded-xl border-2 transition-colors flex items-center ${
-                isDark 
-                  ? 'bg-gray-700 border-gray-600 focus-within:border-blue-500' 
-                  : 'bg-gray-50 border-gray-200 focus-within:border-blue-500'
-              }`}>
-                <JalaliDatePicker
-                  name="startDate"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  placeholder="انتخاب تاریخ شروع"
-                  inputClassName={`w-full outline-none bg-transparent text-sm pl-6 ${isDark ? 'text-white' : 'text-gray-900'}`}
-                />
-              </div>
-            </div>
-
-            <div className="relative z-10">
-              <label className={`block mb-2 font-bold text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-                تاریخ پایان (اختیاری)
-              </label>
-              <div className={`w-full px-3 py-3 rounded-xl border-2 transition-colors flex items-center ${
-                isDark 
-                  ? 'bg-gray-700 border-gray-600 focus-within:border-blue-500' 
-                  : 'bg-gray-50 border-gray-200 focus-within:border-blue-500'
-              }`}>
-                <JalaliDatePicker
-                  name="endDate"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  placeholder="انتخاب تاریخ پایان"
-                  inputClassName={`w-full outline-none bg-transparent text-sm pl-6 ${isDark ? 'text-white' : 'text-gray-900'}`}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 mt-6 pt-2">
-            <input
-              type="checkbox"
-              id="isActive"
-              checked={isActive}
-              onChange={(e) => setIsActive(e.target.checked)}
-              className={`w-5 h-5 rounded cursor-pointer transition-colors ${
-                isDark ? 'border-gray-500 bg-gray-700 text-blue-500 focus:ring-blue-600' : 'border-gray-300 bg-white text-blue-600 focus:ring-blue-500'
+    <div
+      dir="rtl"
+      className={`min-h-screen pt-6 pb-24 px-4 md:px-8 transition-colors duration-200 ${
+        isDark
+          ? 'bg-tactical-canvas tactical-grid-dark text-slate-200'
+          : 'bg-tactical-lightCanvas tactical-grid-light text-slate-900'
+      }`}
+    >
+      <div className="max-w-4xl mx-auto space-y-4">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 border text-xs ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 text-slate-400'
+              : 'bg-tactical-lightSurface border-slate-900/15 text-slate-600'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <span
+              className={`inline-block w-2 h-2 rounded-full ${
+                isActive
+                  ? isDark
+                    ? 'bg-tactical-emerald'
+                    : 'bg-emerald-600'
+                  : isDark
+                  ? 'bg-tactical-danger'
+                  : 'bg-red-600'
               }`}
             />
-            <label htmlFor="isActive" className={`font-bold text-sm cursor-pointer ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
-              پروژه فعال است
-            </label>
+            <span className="font-bold">واحد پیکربندی و بروزرسانی پروژه‌ها</span>
           </div>
+          <div className="flex items-center gap-3 font-medium">
+            <span>کد پروژه: {formatPersianDigits(id)}</span>
+            {selectedProject?.data?.cost_center?.name && (
+              <>
+                <span className="opacity-35">|</span>
+                <span>{selectedProject.data.cost_center.name}</span>
+              </>
+            )}
+          </div>
+        </div>
 
-          <div className="flex gap-4 pt-8 border-t border-dashed mt-8 border-gray-500/30">
-            <button
-              type="submit"
-              disabled={loading || localSuccess}
-              className="flex-1 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white py-3.5 px-6 rounded-xl font-bold disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg flex items-center justify-center gap-2"
+        <nav
+          aria-label="مسیر صفحه"
+          className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 border text-xs ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15 text-slate-400'
+              : 'bg-tactical-lightSurface border-slate-900/15 text-slate-600'
+          }`}
+        >
+          <ol className="flex items-center gap-2 min-w-0">
+            <li className="shrink-0">
+              <Link
+                to="/projects"
+                className={`font-bold transition-colors ${
+                  isDark ? 'hover:text-tactical-cyan' : 'hover:text-brand-700'
+                }`}
+              >
+                مدیریت پروژه‌ها
+              </Link>
+            </li>
+            <li className="opacity-40">/</li>
+            <li className={`font-black truncate ${isDark ? 'text-tactical-cyan' : 'text-brand-700'}`}>
+              ویرایش {selectedProject?.data?.name || 'پروژه'}
+            </li>
+          </ol>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Link
+              to={`/admin/projects/${id}/geofence`}
+              className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 border rounded-sm text-xs font-bold transition-colors ${
+                isDark
+                  ? 'bg-tactical-canvas hover:bg-tactical-hover text-tactical-cyan border-tactical-cyan/40'
+                  : 'bg-brand-50 hover:bg-brand-100 text-brand-700 border-brand-600/40'
+              }`}
             >
-              {loading ? 'در حال ذخیره...' : 'ذخیره تغییرات'}
-            </button>
+              <FaDrawPolygon className="text-[11px]" />
+              <span>محدوده جغرافیایی</span>
+            </Link>
 
             <button
               type="button"
               onClick={() => navigate('/projects')}
-              disabled={loading}
-              className={`flex-1 py-3.5 px-6 rounded-xl font-bold transition-all shadow-md flex items-center justify-center gap-2 ${
-                isDark 
-                  ? 'bg-gray-700 hover:bg-gray-600 text-white' 
-                  : 'bg-gray-200 hover:bg-gray-300 text-gray-800'
+              className={`inline-flex items-center gap-2 min-h-[38px] px-4 py-1.5 border rounded-sm text-xs font-bold transition-colors ${
+                isDark
+                  ? 'bg-tactical-surface2 hover:bg-tactical-hover text-slate-200 border-slate-400/20'
+                  : 'bg-tactical-lightElevated hover:bg-slate-200 text-slate-800 border-slate-900/15'
               }`}
             >
-              انصراف و بازگشت
+              <FaArrowRight className="text-[11px]" />
+              <span>بازگشت به فهرست</span>
             </button>
           </div>
-        </form>
+        </nav>
+
+        <section
+          className={`relative border ${
+            isDark
+              ? 'bg-tactical-surface1 border-slate-400/15'
+              : 'bg-tactical-lightSurface border-slate-900/15 shadow-sm'
+          }`}
+        >
+          <span
+            className={`pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 ${
+              isDark ? 'border-tactical-cyan' : 'border-brand-700'
+            }`}
+          />
+          <span
+            className={`pointer-events-none absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 ${
+              isDark ? 'border-tactical-cyan' : 'border-brand-700'
+            }`}
+          />
+
+          <div
+            className={`px-6 py-5 border-b flex items-center gap-3.5 ${
+              isDark
+                ? 'bg-tactical-surface2 border-slate-400/15'
+                : 'bg-tactical-lightElevated/60 border-slate-900/15'
+            }`}
+          >
+            <div
+              className={`w-10 h-10 border flex items-center justify-center shrink-0 ${
+                isDark
+                  ? 'bg-tactical-canvas border-tactical-amber/40 text-tactical-amber'
+                  : 'bg-white border-amber-600/30 text-amber-700'
+              }`}
+            >
+              <FaEdit className="text-lg" />
+            </div>
+            <div>
+              <h1 className="text-lg md:text-xl font-black">
+                ویرایش مشخصات پروژه: {selectedProject?.data?.name}
+              </h1>
+              <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                بروزرسانی عنوان کارگاه، نشانی استقرار، تاریخ‌های قرارداد و وضعیت فعال بودن پروژه
+              </p>
+            </div>
+          </div>
+
+          <form id="project-edit-form" onSubmit={submitHandler} className="p-6 md:p-8 space-y-6">
+            {combinedError && (
+              <div
+                ref={errorAlertRef}
+                role="alert"
+                aria-live="assertive"
+                className={`px-4 py-3.5 border-r-4 border text-xs sm:text-sm font-bold flex items-center gap-3 ${
+                  isDark
+                    ? 'bg-tactical-danger/10 border-tactical-danger/30 border-r-tactical-danger text-tactical-danger'
+                    : 'bg-red-50 border-red-300 border-r-red-600 text-red-800'
+                }`}
+              >
+                <FaExclamationTriangle className="text-base shrink-0" />
+                <span>{combinedError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="md:col-span-2">
+                <label htmlFor="edit_project_name" className={labelClass}>
+                  عنوان پروژه <span className="text-tactical-danger">*</span>
+                </label>
+                <input
+                  id="edit_project_name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className={inputBaseClass}
+                  placeholder="نام پروژه را وارد کنید"
+                  required
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label htmlFor="edit_project_location" className={labelClass}>
+                  موقعیت مکانی و نشانی پروژه
+                </label>
+                <input
+                  id="edit_project_location"
+                  type="text"
+                  value={locationText}
+                  onChange={(e) => setLocationText(e.target.value)}
+                  className={inputBaseClass}
+                  placeholder="نشانی محل اجرای پروژه"
+                />
+              </div>
+
+              <div className="relative z-20">
+                <label className={labelClass}>
+                  تاریخ شروع پروژه <span className="text-tactical-danger">*</span>
+                </label>
+                <div
+                  className={`w-full min-h-[42px] px-3 py-2 border rounded-sm transition-colors flex items-center ${
+                    isDark
+                      ? 'bg-tactical-canvas border-slate-400/20 focus-within:border-tactical-cyan'
+                      : 'bg-tactical-lightCanvas border-slate-900/20 focus-within:border-brand-700'
+                  }`}
+                >
+                  <JalaliDatePicker
+                    name="startDate"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    placeholder="انتخاب تاریخ شروع"
+                    inputClassName={`w-full outline-none bg-transparent text-sm pl-6 ${
+                      isDark ? 'text-slate-100' : 'text-slate-900'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div className="relative z-10">
+                <label className={labelClass}>تاریخ پایان (اختیاری)</label>
+                <div
+                  className={`w-full min-h-[42px] px-3 py-2 border rounded-sm transition-colors flex items-center ${
+                    isDark
+                      ? 'bg-tactical-canvas border-slate-400/20 focus-within:border-tactical-cyan'
+                      : 'bg-tactical-lightCanvas border-slate-900/20 focus-within:border-brand-700'
+                  }`}
+                >
+                  <JalaliDatePicker
+                    name="endDate"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    placeholder="انتخاب تاریخ پایان"
+                    inputClassName={`w-full outline-none bg-transparent text-sm pl-6 ${
+                      isDark ? 'text-slate-100' : 'text-slate-900'
+                    }`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <label
+              className={`flex items-center gap-3.5 p-4 border rounded-sm cursor-pointer transition-colors ${
+                isActive
+                  ? isDark
+                    ? 'bg-tactical-emerald/10 border-tactical-emerald/40'
+                    : 'bg-emerald-50 border-emerald-400'
+                  : isDark
+                  ? 'bg-tactical-surface2 border-slate-400/20'
+                  : 'bg-tactical-lightCanvas border-slate-900/15'
+              }`}
+            >
+              <input
+                type="checkbox"
+                id="isActive"
+                checked={isActive}
+                onChange={(e) => setIsActive(e.target.checked)}
+                className="w-5 h-5 accent-emerald-600 cursor-pointer shrink-0"
+              />
+              <div>
+                <span className="font-black text-sm block">پروژه فعال است</span>
+                <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                  در صورت غیرفعال کردن پروژه، امکان ثبت ورود جدید در این کارگاه متوقف می‌شود.
+                </span>
+              </div>
+            </label>
+          </form>
+
+          <div
+            className={`sticky bottom-0 z-20 px-6 py-4 border-t backdrop-blur-md flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ${
+              isDark
+                ? 'bg-tactical-surface2/95 border-slate-400/20'
+                : 'bg-tactical-lightSurface/95 border-slate-900/15 shadow-[0_-4px_12px_rgba(15,23,42,0.06)]'
+            }`}
+          >
+            <div aria-live="polite" className="flex items-center min-h-[36px]">
+              {localSuccess ? (
+                <div
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 border-r-4 border text-xs font-bold ${
+                    isDark
+                      ? 'bg-tactical-emerald/15 border-tactical-emerald/40 border-r-tactical-emerald text-tactical-emerald'
+                      : 'bg-emerald-50 border-emerald-300 border-r-emerald-600 text-emerald-800'
+                  }`}
+                >
+                  <FaCheckCircle className="shrink-0 text-sm" />
+                  <span>تغییرات پروژه با موفقیت ذخیره شد؛ در حال انتقال...</span>
+                </div>
+              ) : combinedError ? (
+                <div
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 border-r-4 border text-xs font-bold ${
+                    isDark
+                      ? 'bg-tactical-danger/15 border-tactical-danger/40 border-r-tactical-danger text-tactical-danger'
+                      : 'bg-red-50 border-red-300 border-r-red-600 text-red-800'
+                  }`}
+                >
+                  <FaExclamationTriangle className="shrink-0 text-sm" />
+                  <span>{combinedError}</span>
+                </div>
+              ) : (
+                <span className={`text-xs font-medium ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                  تأیید و ثبت تغییرات پروژه در پایگاه داده
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigate('/projects')}
+                disabled={mutationLoading}
+                className={`min-h-[42px] px-5 py-2.5 text-xs font-bold border rounded-sm transition-colors disabled:opacity-50 ${
+                  isDark
+                    ? 'bg-tactical-canvas hover:bg-tactical-hover text-slate-300 border-slate-400/20'
+                    : 'bg-tactical-lightElevated hover:bg-slate-200 text-slate-800 border-slate-900/15'
+                }`}
+              >
+                انصراف
+              </button>
+
+              <button
+                type="submit"
+                form="project-edit-form"
+                disabled={mutationLoading || localSuccess}
+                className={`min-h-[42px] px-7 py-2.5 text-sm font-black rounded-sm border inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 ${
+                  isDark
+                    ? 'bg-tactical-cyan hover:bg-sky-300 text-slate-950 border-tactical-cyan'
+                    : 'bg-brand-700 hover:bg-brand-900 text-white border-brand-900'
+                }`}
+              >
+                {mutationLoading ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                    <span>در حال ذخیره...</span>
+                  </>
+                ) : (
+                  <>
+                    <FaSave />
+                    <span>ذخیره تغییرات پروژه</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   );
