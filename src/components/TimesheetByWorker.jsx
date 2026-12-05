@@ -1,4 +1,3 @@
-// src/components/TimesheetByWorker.jsx
 import React, { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -16,6 +15,16 @@ const formatMinutes = (minutes) => {
   const h = Math.floor(minutes / 60).toString().padStart(2, '0');
   const m = (minutes % 60).toString().padStart(2, '0');
   return `${h}:${m}`;
+};
+
+const formatMinutesShort = (minutes) => {
+  const mins = Number(minutes) || 0;
+  if (mins <= 0) return '۰ د';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${toPersianDigits(m)} د`;
+  if (m === 0) return `${toPersianDigits(h)} س`;
+  return `${toPersianDigits(h)}س ${toPersianDigits(m)}د`;
 };
 
 const decimalHoursToHHMM = (hours) => {
@@ -102,6 +111,81 @@ const StatusBadge = ({ status }) => {
     >
       {label}
     </span>
+  );
+};
+
+const WorkerComplianceBlock = ({ comp, isDark }) => {
+  if (!comp) {
+    return <span className="text-[10px] opacity-40">---</span>;
+  }
+
+  const badgeStyleMap = {
+    COMPLIANT: isDark
+      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+      : 'bg-emerald-50 text-emerald-800 border-emerald-600/35',
+    EXCUSED: isDark
+      ? 'bg-sky-400/15 text-sky-300 border-sky-400/40'
+      : 'bg-sky-50 text-sky-800 border-sky-600/35',
+    WARNING: isDark
+      ? 'bg-amber-500/15 text-amber-300 border-amber-500/45'
+      : 'bg-amber-50 text-amber-800 border-amber-600/40',
+    VIOLATION: isDark
+      ? 'bg-red-500/15 text-red-300 border-red-500/45'
+      : 'bg-red-50 text-red-700 border-red-600/40',
+    EXEMPT: isDark
+      ? 'bg-slate-500/15 text-slate-300 border-slate-400/30'
+      : 'bg-slate-100 text-slate-700 border-slate-400/40',
+    NO_DATA: isDark
+      ? 'bg-slate-600/20 text-slate-400 border-slate-500/35'
+      : 'bg-slate-100 text-slate-600 border-slate-400/40',
+  };
+
+  return (
+    <div className="space-y-1 text-right">
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <span
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border text-[10px] font-bold ${
+            badgeStyleMap[comp.status] || badgeStyleMap.EXEMPT
+          }`}
+        >
+          <span>{comp.status_label}</span>
+          {comp.status !== 'EXEMPT' && comp.status !== 'NO_DATA' && (
+            <span className="tabular-nums">({toPersianDigits(comp.score)}٪)</span>
+          )}
+        </span>
+        {comp.policy_name && (
+          <span className={`text-[10px] ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+            ({comp.policy_name})
+          </span>
+        )}
+      </div>
+
+      {(comp.excuses || []).map((exc, i) => (
+        <div
+          key={`exc-${i}`}
+          className={`text-[9.5px] px-1.5 py-0.5 rounded-[2px] border ${
+            isDark
+              ? 'bg-sky-400/10 border-sky-400/30 text-sky-300'
+              : 'bg-sky-50 border-sky-600/25 text-sky-800'
+          }`}
+        >
+          {exc.label} ({formatMinutesShort(exc.minutes)})
+        </div>
+      ))}
+
+      {(comp.flags || []).map((flg, i) => (
+        <div
+          key={`flg-${i}`}
+          className={`text-[9.5px] px-1.5 py-0.5 rounded-[2px] border ${
+            isDark
+              ? 'bg-red-500/10 border-red-500/30 text-red-300'
+              : 'bg-red-50 border-red-600/25 text-red-700'
+          }`}
+        >
+          {flg}
+        </div>
+      ))}
+    </div>
   );
 };
 
@@ -241,10 +325,11 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
         const wid = String(w.worker_id);
         const isGpsOpen = Boolean(openedGpsWorkers[wid]);
         const gps = locationStatsByWorker[wid];
+        const comp = gps?.compliance;
+        const tb = comp?.time_breakdown;
         const gpsLoading = Boolean(locationStatsLoadingByWorker[wid]);
         const gpsError = locationStatsErrorByWorker[wid];
 
-        // محاسبه پویا برای تعداد ستون‌های ورود/خروج و اضافه‌کاری همین کارگر (حداقل ۱، حداکثر ۳ جفت)
         const maxAttCount = Math.min(
           3,
           Math.max(1, ...days.map((d) => d.attendance_logs?.length || 0))
@@ -253,6 +338,14 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
           2,
           Math.max(1, ...days.map((d) => d.overtime_logs?.length || 0))
         );
+
+        const insidePct = gps?.chart_data?.inside_project_percent ?? 0;
+        const excusedPct = gps?.chart_data?.excused_percent ?? 0;
+        const outsidePct = gps?.chart_data?.outside_project_percent ?? 0;
+        const stop1 = insidePct;
+        const stop2 = Math.min(100, stop1 + excusedPct);
+        const stop3 = Math.min(100, stop2 + outsidePct);
+        const effectiveOk = Math.min(100, Math.round(insidePct + excusedPct));
 
         return (
           <div
@@ -263,7 +356,6 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
                 : 'bg-white border-slate-900/20'
             }`}
           >
-            {/* هدر کارگر */}
             <div
               className={`px-3.5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${borderHairline} ${
                 isDark
@@ -287,6 +379,7 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
                   </h3>
                   <div className={`text-[10px] mt-0.5 tabular-nums tracking-normal ${textSecondary}`}>
                     کد پرسنلی: {toPersianDigits(w.worker_code || '-')}
+                    {w.position_title && ` • ${w.position_title}`}
                   </div>
                 </div>
               </div>
@@ -335,7 +428,6 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
               </div>
             </div>
 
-            {/* جدول ستونی تحلیل موقعیت مکانی + دایره در آخرین ستون */}
             {(isGpsOpen || gps) && (
               <div
                 className={`border-b p-3 ${borderHairline} ${
@@ -350,7 +442,7 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
                 ) : gpsError ? (
                   <div className="text-xs text-red-400 tracking-normal">{gpsError}</div>
                 ) : gps ? (
-                  gps.total_logs === 0 ? (
+                  gps.total_logs === 0 && !comp ? (
                     <div className={`text-xs text-center py-2 tracking-normal ${textSecondary}`}>
                       اطلاعات موقعیت مکانی در ساعات موظفی این بازه ثبت نشده است.
                     </div>
@@ -370,25 +462,31 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
                             }`}
                           >
                             <th className={`px-3 py-1.5 text-center border-e ${borderHairline}`}>
+                              انطباق مکانی و شواهد
+                            </th>
+                            <th className={`px-3 py-1.5 text-center border-e ${borderHairline}`}>
                               مسافت طی‌شده (کیلومتر)
                             </th>
                             <th className={`px-3 py-1.5 text-center border-e ${borderHairline}`}>
                               کل نقاط ثبت‌شده
                             </th>
                             <th className={`px-3 py-1.5 text-center border-e ${borderHairline} ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
-                              داخل محدوده
+                              محدوده مجاز
                             </th>
                             <th className={`px-3 py-1.5 text-center border-e ${borderHairline} ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>
-                              خارج محدوده
+                              خارج ناموجه
                             </th>
                             <th className={`px-3 py-1.5 text-center border-e ${borderHairline} ${isDark ? 'text-red-400' : 'text-red-700'}`}>
-                              خاموش / خطا
+                              خاموشی GPS
                             </th>
                             <th className="px-3 py-1.5 text-center">نمودار دایره‌ای</th>
                           </tr>
                         </thead>
                         <tbody>
                           <tr className={isDark ? 'bg-tactical-surface1' : 'bg-white'}>
+                            <td className={`px-3 py-2 align-middle border-e ${borderHairline}`}>
+                              <WorkerComplianceBlock comp={comp} isDark={isDark} />
+                            </td>
                             <td className={`px-3 py-2 text-center font-bold tabular-nums border-e ${borderHairline} ${isDark ? 'text-sky-300' : 'text-sky-800'}`}>
                               {toPersianDigits(gps.distance_kilometers)}
                             </td>
@@ -397,18 +495,31 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
                             </td>
                             <td className={`px-3 py-2 text-center tabular-nums border-e ${borderHairline}`}>
                               <span className={`font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-700'}`}>
-                                {toPersianDigits(gps.chart_data?.inside_project_percent ?? 0)}٪
+                                {toPersianDigits(insidePct)}٪
                               </span>{' '}
                               <span className={`text-[10px] ${textSecondary}`}>
-                                ({toPersianDigits(gps.raw_counts?.inside ?? 0)} نقطه)
+                                ({tb
+                                  ? formatMinutesShort(
+                                      (tb.inside_assigned_minutes || 0) +
+                                        (tb.inside_other_projects_minutes || 0) +
+                                        (tb.transit_minutes || 0)
+                                    )
+                                  : `${toPersianDigits(gps.raw_counts?.inside ?? 0)} نقطه`})
                               </span>
+                              {(tb?.excused_outside_minutes || 0) > 0 && (
+                                <div className={`text-[9.5px] font-bold ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
+                                  +{toPersianDigits(excusedPct)}٪ موجه ({formatMinutesShort(tb.excused_outside_minutes)})
+                                </div>
+                              )}
                             </td>
                             <td className={`px-3 py-2 text-center tabular-nums border-e ${borderHairline}`}>
                               <span className={`font-bold ${isDark ? 'text-amber-400' : 'text-amber-700'}`}>
-                                {toPersianDigits(gps.chart_data?.outside_project_percent ?? 0)}٪
+                                {toPersianDigits(outsidePct)}٪
                               </span>{' '}
                               <span className={`text-[10px] ${textSecondary}`}>
-                                ({toPersianDigits(gps.raw_counts?.outside ?? 0)} نقطه)
+                                ({tb
+                                  ? formatMinutesShort(tb.unexplained_outside_minutes || 0)
+                                  : `${toPersianDigits(gps.raw_counts?.outside ?? 0)} نقطه`})
                               </span>
                             </td>
                             <td className={`px-3 py-2 text-center tabular-nums border-e ${borderHairline}`}>
@@ -416,7 +527,9 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
                                 {toPersianDigits(gps.chart_data?.gps_off_percent ?? 0)}٪
                               </span>{' '}
                               <span className={`text-[10px] ${textSecondary}`}>
-                                ({toPersianDigits(gps.raw_counts?.off ?? 0)} نقطه)
+                                ({tb
+                                  ? formatMinutesShort(tb.gps_off_minutes || 0)
+                                  : `${toPersianDigits(gps.raw_counts?.off ?? 0)} نقطه`})
                               </span>
                             </td>
                             <td className="px-3 py-1.5 text-center align-middle">
@@ -424,15 +537,10 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
                                 className="relative w-11 h-11 rounded-full mx-auto"
                                 style={{
                                   background: `conic-gradient(
-                                    #10b981 0% ${gps.chart_data?.inside_project_percent ?? 0}%,
-                                    #f59e0b ${gps.chart_data?.inside_project_percent ?? 0}% ${
-                                      (gps.chart_data?.inside_project_percent ?? 0) +
-                                      (gps.chart_data?.outside_project_percent ?? 0)
-                                    }%,
-                                    #ef4444 ${
-                                      (gps.chart_data?.inside_project_percent ?? 0) +
-                                      (gps.chart_data?.outside_project_percent ?? 0)
-                                    }% 100%
+                                    #10b981 0% ${stop1}%,
+                                    #38bdf8 ${stop1}% ${stop2}%,
+                                    #f59e0b ${stop2}% ${stop3}%,
+                                    #ef4444 ${stop3}% 100%
                                   )`,
                                 }}
                               >
@@ -442,10 +550,7 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
                                   }`}
                                 >
                                   <span className="text-[9px] font-bold tabular-nums">
-                                    {toPersianDigits(
-                                      Math.round(gps.chart_data?.inside_project_percent ?? 0)
-                                    )}
-                                    ٪
+                                    {toPersianDigits(effectiveOk)}٪
                                   </span>
                                 </div>
                               </div>
@@ -459,7 +564,6 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
               </div>
             )}
 
-            {/* جدول روزهای کارگر با ستون‌های تفکیک‌شده ورود ۱ / خروج ۱ / ورود ۲ / خروج ۲ ... */}
             <div className="overflow-x-auto print:overflow-visible">
               <table className="min-w-full text-[11px] border-collapse">
                 <thead
@@ -480,7 +584,6 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
                       وضعیت
                     </th>
 
-                    {/* ستون‌های پویای ورود و خروج */}
                     {Array.from({ length: maxAttCount }).map((_, idx) => (
                       <React.Fragment key={`att-h-${idx}`}>
                         <th
@@ -504,7 +607,6 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
                       کارکرد
                     </th>
 
-                    {/* ستون‌های پویای اضافه‌کاری */}
                     {Array.from({ length: maxOtCount }).map((_, idx) => (
                       <React.Fragment key={`ot-h-${idx}`}>
                         <th
@@ -622,7 +724,6 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
                           <StatusBadge status={day.status} />
                         </td>
 
-                        {/* ستون‌های ورود ۱ / خروج ۱ / ورود ۲ / خروج ۲ ... */}
                         {Array.from({ length: maxAttCount }).map((_, idx) => {
                           const log = attLogs[idx];
                           const nextDay =
@@ -689,7 +790,6 @@ const TimesheetByWorker = ({ workers, byWorker }) => {
                             : '-'}
                         </td>
 
-                        {/* ستون‌های اضافه‌کاری */}
                         {Array.from({ length: maxOtCount }).map((_, idx) => {
                           const ot = otLogs[idx];
                           return (

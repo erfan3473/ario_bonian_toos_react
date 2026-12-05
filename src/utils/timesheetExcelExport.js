@@ -1,4 +1,3 @@
-// src/utils/timesheetExcelExport.js
 import * as XLSX from 'xlsx';
 import { decimalHoursToHHMM } from './dateUtils';
 
@@ -12,6 +11,15 @@ const STATUS_LABELS = {
   RETURNED: 'برگشتی',
   SKIPPED: 'رد مرحله',
   NO_CONTRACT: 'بدون قرارداد',
+};
+
+const COMPLIANCE_LABELS = {
+  COMPLIANT: 'منطبق با قانون',
+  EXCUSED: 'موجه با مستندات',
+  WARNING: 'نیازمند بررسی',
+  VIOLATION: 'مغایرت مکانی',
+  EXEMPT: 'معاف از ارزیابی',
+  NO_DATA: 'بدون دیتای مکانی',
 };
 
 const getDayTypeLabel = (day) => {
@@ -35,6 +43,18 @@ const formatApprovalSummary = (overtimeApprovals = []) => {
   return parts.length > 0 ? parts.join(' | ') : '-';
 };
 
+const formatComplianceNotes = (comp) => {
+  if (!comp) return '-';
+  const items = [];
+  (comp.excuses || []).forEach((e) => {
+    items.push(`${e.label} (${e.minutes} دقیقه)`);
+  });
+  (comp.flags || []).forEach((f) => {
+    items.push(f);
+  });
+  return items.length > 0 ? items.join(' | ') : '-';
+};
+
 const autoSizeColumns = (rows) => {
   if (!rows || rows.length === 0) return [];
   const keys = Object.keys(rows[0]);
@@ -43,17 +63,28 @@ const autoSizeColumns = (rows) => {
       const val = row[key] !== null && row[key] !== undefined ? String(row[key]) : '';
       return Math.max(max, val.length);
     }, key.length);
-    return { wch: Math.min(Math.max(maxLen + 4, 10), 42) };
+    return { wch: Math.min(Math.max(maxLen + 4, 10), 48) };
   });
 };
 
-export const aggregateWorkerDailyLocation = (workerId, days = [], dailyLocationStats = {}, fallbackStat = null) => {
+export const aggregateWorkerDailyLocation = (
+  workerId,
+  days = [],
+  dailyLocationStats = {},
+  fallbackStat = null
+) => {
   let foundDays = 0;
   let totalLogs = 0;
   let totalDistanceMeters = 0;
-  let inside = 0;
-  let outside = 0;
-  let off = 0;
+  let sumTrackedMin = 0;
+  let sumValidZoneMin = 0;
+  let sumExcusedMin = 0;
+  let sumUnexplainedOutMin = 0;
+  let sumGpsOffMin = 0;
+  let weightedScoreSum = 0;
+  let latestComp = null;
+  const excusesMap = {};
+  const flagsList = [];
 
   days.forEach((d) => {
     const stat = dailyLocationStats[`${workerId}:${d.gregorian_date}`];
@@ -61,14 +92,59 @@ export const aggregateWorkerDailyLocation = (workerId, days = [], dailyLocationS
       foundDays += 1;
       totalLogs += stat.total_logs || 0;
       totalDistanceMeters += stat.distance_meters || 0;
-      inside += stat.raw_counts?.inside || 0;
-      outside += stat.raw_counts?.outside || 0;
-      off += stat.raw_counts?.off || 0;
+
+      const comp = stat.compliance;
+      if (comp) {
+        latestComp = comp;
+        const tb = comp.time_breakdown || {};
+        const tMin = comp.tracked_minutes || 0;
+        const validMin =
+          (tb.inside_assigned_minutes || 0) +
+          (tb.inside_other_projects_minutes || 0) +
+          (tb.transit_minutes || 0);
+
+        sumTrackedMin += tMin;
+        sumValidZoneMin += validMin;
+        sumExcusedMin += tb.excused_outside_minutes || 0;
+        sumUnexplainedOutMin += tb.unexplained_outside_minutes || 0;
+        sumGpsOffMin += tb.gps_off_minutes || 0;
+        weightedScoreSum += (comp.score || 0) * Math.max(1, tMin);
+
+        (comp.excuses || []).forEach((exc) => {
+          const key = `${exc.type}:${exc.label}`;
+          if (!excusesMap[key]) {
+            excusesMap[key] = { type: exc.type, label: exc.label, minutes: 0 };
+          }
+          excusesMap[key].minutes += exc.minutes || 0;
+        });
+
+        (comp.flags || []).forEach((flg) => {
+          if (!flagsList.includes(flg)) flagsList.push(flg);
+        });
+      }
     }
   });
 
   if (foundDays === 0) {
     return fallbackStat ? { ...fallbackStat, loadedDaysCount: days.length } : null;
+  }
+
+  const denom = Math.max(1, sumTrackedMin);
+  const validPct = sumTrackedMin > 0 ? Math.round((sumValidZoneMin / denom) * 1000) / 10 : 0;
+  const excusedPct = sumTrackedMin > 0 ? Math.round((sumExcusedMin / denom) * 1000) / 10 : 0;
+  const outsidePct = sumTrackedMin > 0 ? Math.round((sumUnexplainedOutMin / denom) * 1000) / 10 : 0;
+  const offPct = sumTrackedMin > 0 ? Math.round((sumGpsOffMin / denom) * 1000) / 10 : 0;
+  const avgScore = sumTrackedMin > 0 ? Math.round(weightedScoreSum / denom) : latestComp?.score ?? 0;
+
+  let aggStatus = latestComp?.status || 'NO_DATA';
+  if (sumTrackedMin > 0 && aggStatus !== 'EXEMPT') {
+    if (avgScore >= 85) {
+      aggStatus = sumExcusedMin >= 5 ? 'EXCUSED' : 'COMPLIANT';
+    } else if (avgScore >= 60) {
+      aggStatus = 'WARNING';
+    } else {
+      aggStatus = 'VIOLATION';
+    }
   }
 
   return {
@@ -77,11 +153,32 @@ export const aggregateWorkerDailyLocation = (workerId, days = [], dailyLocationS
     distance_meters: Math.round(totalDistanceMeters * 100) / 100,
     distance_kilometers: Math.round((totalDistanceMeters / 1000) * 100) / 100,
     chart_data: {
-      inside_project_percent: totalLogs > 0 ? Math.round((inside / totalLogs) * 1000) / 10 : 0,
-      outside_project_percent: totalLogs > 0 ? Math.round((outside / totalLogs) * 1000) / 10 : 0,
-      gps_off_percent: totalLogs > 0 ? Math.round((off / totalLogs) * 1000) / 10 : 0,
+      inside_project_percent: validPct,
+      outside_project_percent: outsidePct,
+      gps_off_percent: offPct,
+      excused_percent: excusedPct,
     },
-    raw_counts: { inside, outside, off },
+    raw_counts: {
+      inside: sumValidZoneMin + sumExcusedMin,
+      outside: sumUnexplainedOutMin,
+      off: sumGpsOffMin,
+    },
+    compliance: latestComp
+      ? {
+          policy_name: latestComp.policy_name,
+          score: avgScore,
+          status: aggStatus,
+          status_label: COMPLIANCE_LABELS[aggStatus] || aggStatus,
+          tracked_minutes: sumTrackedMin,
+          time_breakdown: {
+            excused_outside_minutes: sumExcusedMin,
+            unexplained_outside_minutes: sumUnexplainedOutMin,
+            gps_off_minutes: sumGpsOffMin,
+          },
+          excuses: Object.values(excusesMap),
+          flags: flagsList,
+        }
+      : null,
   };
 };
 
@@ -103,7 +200,6 @@ export const exportTimesheetToExcel = ({
 
   const days = meta.days || [];
 
-  // محاسبه بیشترین تعداد تردد و اضافه‌کاری در کل بازه (بدون محدودیت برای اکسل)
   let maxAttPairs = 1;
   let maxOtPairs = 1;
 
@@ -119,9 +215,6 @@ export const exportTimesheetToExcel = ({
     });
   });
 
-  // ======================================================
-  // شیت ۱: گزارش یکپارچه روزانه + ترددها + آمار مکانی روزانه
-  // ======================================================
   const dailyRows = [];
   days.forEach((day) => {
     const dayData = byDay[day.gregorian_date] || { workers: [] };
@@ -130,6 +223,7 @@ export const exportTimesheetToExcel = ({
       const otLogs = w.overtime_logs || [];
       const isIncomplete = attLogs.some((l) => l.time_in && !l.time_out);
       const gps = dailyLocationStats[`${w.worker_id}:${day.gregorian_date}`];
+      const comp = gps?.compliance;
 
       const rowObj = {
         'تاریخ شمسی': `${day.year}/${day.month}/${day.day}`,
@@ -137,6 +231,7 @@ export const exportTimesheetToExcel = ({
         'نوع روز': getDayTypeLabel(day),
         ردیف: idx + 1,
         'نام پرسنل': w.worker_name || '-',
+        'سمت سازمانی': w.position_title || '-',
         وضعیت: isIncomplete ? 'خروج نخورده' : STATUS_LABELS[w.status] || w.status || '-',
         'وضعیت پیامک غیبت': w.status === 'ABSENT' ? (w.sms_sent ? 'ارسال شده' : 'ارسال نشده') : '-',
       };
@@ -164,11 +259,16 @@ export const exportTimesheetToExcel = ({
       rowObj['شب‌کاری'] = w.night_hours > 0 ? decimalHoursToHHMM(w.night_hours) : '-';
       rowObj['جمعه‌کاری'] = w.friday_hours > 0 ? decimalHoursToHHMM(w.friday_hours) : '-';
 
+      rowObj['پالیسی مکانی'] = comp ? comp.policy_name : '-';
+      rowObj['وضعیت انطباق مکانی'] = comp ? comp.status_label : '-';
+      rowObj['امتیاز مکانی'] = comp ? comp.score : '-';
       rowObj['مسافت (کیلومتر)'] = gps ? gps.distance_kilometers : '-';
       rowObj['تعداد نقاط'] = gps ? gps.total_logs : '-';
-      rowObj['داخل محدوده (%)'] = gps && gps.total_logs > 0 ? `${gps.chart_data?.inside_project_percent ?? 0}%` : '-';
-      rowObj['خارج محدوده (%)'] = gps && gps.total_logs > 0 ? `${gps.chart_data?.outside_project_percent ?? 0}%` : '-';
-      rowObj['خاموش / خطا (%)'] = gps && gps.total_logs > 0 ? `${gps.chart_data?.gps_off_percent ?? 0}%` : '-';
+      rowObj['محدوده مجاز (%)'] = comp ? `${gps.chart_data?.inside_project_percent ?? 0}%` : '-';
+      rowObj['خروج موجه (%)'] = comp ? `${gps.chart_data?.excused_percent ?? 0}%` : '-';
+      rowObj['خارج ناموجه (%)'] = comp ? `${gps.chart_data?.outside_project_percent ?? 0}%` : '-';
+      rowObj['خاموشی GPS (%)'] = comp ? `${gps.chart_data?.gps_off_percent ?? 0}%` : '-';
+      rowObj['شواهد توجیه و هشدارها'] = formatComplianceNotes(comp);
 
       dailyRows.push(rowObj);
     });
@@ -181,9 +281,6 @@ export const exportTimesheetToExcel = ({
     XLSX.utils.book_append_sheet(wb, wsDaily, 'گزارش روزانه');
   }
 
-  // ======================================================
-  // شیت ۲: خلاصه کارنامه پرسنل (تجمیعی کل بازه)
-  // ======================================================
   let sumPresent = 0;
   let sumHours = 0;
   let sumNight = 0;
@@ -199,6 +296,7 @@ export const exportTimesheetToExcel = ({
       dailyLocationStats,
       locationStatsByWorker[String(worker.worker_id)]
     );
+    const comp = gps?.compliance;
 
     const presentDays = summary.total_present_days || 0;
     const hours = summary.total_hours || 0;
@@ -219,6 +317,7 @@ export const exportTimesheetToExcel = ({
       ردیف: index + 1,
       'نام پرسنل': worker.worker_name || '-',
       'کد پرسنلی': worker.worker_code || '-',
+      'سمت سازمانی': worker.position_title || '-',
       'حضور (روز)': presentDays,
       'مجموع کارکرد': decimalHoursToHHMM(hours),
       'میانگین حضور روزانه': avgHours > 0 ? decimalHoursToHHMM(avgHours) : '-',
@@ -226,11 +325,15 @@ export const exportTimesheetToExcel = ({
       'جمعه‌کاری': friday > 0 ? decimalHoursToHHMM(friday) : '-',
       'اضافه‌کار (سیستم)': calcOt > 0 ? decimalHoursToHHMM(calcOt) : '-',
       'اضافه‌کار (تایید شده)': approvedOt > 0 ? decimalHoursToHHMM(approvedOt) : '-',
+      'پالیسی مکانی': comp ? comp.policy_name : '-',
+      'وضعیت انطباق مکانی': comp ? comp.status_label : '-',
+      'امتیاز مکانی': comp ? comp.score : '-',
       'مسافت مکانی (کیلومتر)': gps ? gps.distance_kilometers : '-',
-      'تعداد نقاط مکانی': gps ? gps.total_logs : '-',
-      'داخل محدوده (%)': gps && gps.total_logs > 0 ? `${gps.chart_data?.inside_project_percent ?? 0}%` : '-',
-      'خارج محدوده (%)': gps && gps.total_logs > 0 ? `${gps.chart_data?.outside_project_percent ?? 0}%` : '-',
-      'خاموش / خطا (%)': gps && gps.total_logs > 0 ? `${gps.chart_data?.gps_off_percent ?? 0}%` : '-',
+      'محدوده مجاز (%)': comp ? `${gps.chart_data?.inside_project_percent ?? 0}%` : '-',
+      'خروج موجه (%)': comp ? `${gps.chart_data?.excused_percent ?? 0}%` : '-',
+      'خارج ناموجه (%)': comp ? `${gps.chart_data?.outside_project_percent ?? 0}%` : '-',
+      'خاموشی GPS (%)': comp ? `${gps.chart_data?.gps_off_percent ?? 0}%` : '-',
+      'خلاصه شواهد و هشدارها': formatComplianceNotes(comp),
     };
   });
 
@@ -238,6 +341,7 @@ export const exportTimesheetToExcel = ({
     ردیف: 'جمع کل',
     'نام پرسنل': `پروژه: ${projectName}`,
     'کد پرسنلی': `${workers.length} نفر`,
+    'سمت سازمانی': '-',
     'حضور (روز)': sumPresent,
     'مجموع کارکرد': decimalHoursToHHMM(sumHours),
     'میانگین حضور روزانه': sumPresent > 0 ? decimalHoursToHHMM(sumHours / sumPresent) : '-',
@@ -245,11 +349,15 @@ export const exportTimesheetToExcel = ({
     'جمعه‌کاری': decimalHoursToHHMM(sumFriday),
     'اضافه‌کار (سیستم)': decimalHoursToHHMM(sumCalcOt),
     'اضافه‌کار (تایید شده)': decimalHoursToHHMM(sumApprovedOt),
+    'پالیسی مکانی': '-',
+    'وضعیت انطباق مکانی': '-',
+    'امتیاز مکانی': '-',
     'مسافت مکانی (کیلومتر)': '-',
-    'تعداد نقاط مکانی': '-',
-    'داخل محدوده (%)': '-',
-    'خارج محدوده (%)': '-',
-    'خاموش / خطا (%)': '-',
+    'محدوده مجاز (%)': '-',
+    'خروج موجه (%)': '-',
+    'خارج ناموجه (%)': '-',
+    'خاموشی GPS (%)': '-',
+    'خلاصه شواهد و هشدارها': '-',
   });
 
   const wsSummary = XLSX.utils.json_to_sheet(summaryRows);

@@ -57,6 +57,39 @@ export const fetchLeaveTypes = createAsyncThunk(
   }
 );
 
+export const fetchLocationPolicies = createAsyncThunk(
+  'admin/fetchLocationPolicies',
+  async (_, { rejectWithValue }) => {
+    try {
+      return (await api.get('/admin/dropdowns/location-policies/')).data;
+    } catch (error) {
+      return rejectWithValue(extractErrorMessage(error, 'خطا در دریافت قوانین ارزیابی مکانی'));
+    }
+  }
+);
+
+export const fetchTaskTypesDropdown = createAsyncThunk(
+  'admin/fetchTaskTypesDropdown',
+  async (_, { rejectWithValue }) => {
+    try {
+      return (await api.get('/admin/dropdowns/task-types/')).data;
+    } catch (error) {
+      return rejectWithValue(extractErrorMessage(error, 'خطا در دریافت انواع مأموریت'));
+    }
+  }
+);
+
+export const fetchProjectsDropdown = createAsyncThunk(
+  'admin/fetchProjectsDropdown',
+  async (_, { rejectWithValue }) => {
+    try {
+      return (await api.get('/admin/dropdowns/projects/')).data;
+    } catch (error) {
+      return rejectWithValue(extractErrorMessage(error, 'خطا در دریافت پروژه‌ها'));
+    }
+  }
+);
+
 export const fetchDropdowns = createAsyncThunk(
   'admin/fetchDropdowns',
   async (_, { rejectWithValue, dispatch }) => {
@@ -66,6 +99,9 @@ export const fetchDropdowns = createAsyncThunk(
         dispatch(fetchSkillLevels()).unwrap(),
         dispatch(fetchEmploymentTypes()).unwrap(),
         dispatch(fetchLeaveTypes()).unwrap(),
+        dispatch(fetchLocationPolicies()).unwrap(),
+        dispatch(fetchTaskTypesDropdown()).unwrap(),
+        dispatch(fetchProjectsDropdown()).unwrap(),
       ]);
       return { success: true };
     } catch (error) {
@@ -212,11 +248,59 @@ export const deleteLeaveType = createAsyncThunk(
   }
 );
 
+export const createLocationPolicy = createAsyncThunk(
+  'admin/createLocationPolicy',
+  async (data, { rejectWithValue }) => {
+    try {
+      return (await api.post('/admin/location-policies/', data)).data;
+    } catch (error) {
+      return rejectWithValue(extractErrorMessage(error, 'خطا در ایجاد پالیسی ارزیابی مکانی'));
+    }
+  }
+);
+
+export const updateLocationPolicy = createAsyncThunk(
+  'admin/updateLocationPolicy',
+  async ({ id, data }, { rejectWithValue }) => {
+    try {
+      return (await api.put(`/admin/location-policies/${id}/`, data)).data;
+    } catch (error) {
+      return rejectWithValue(extractErrorMessage(error, 'خطا در ویرایش پالیسی ارزیابی مکانی'));
+    }
+  }
+);
+
+export const deleteLocationPolicy = createAsyncThunk(
+  'admin/deleteLocationPolicy',
+  async (id, { rejectWithValue }) => {
+    try {
+      await api.delete(`/admin/location-policies/${id}/delete/`);
+      return id;
+    } catch (error) {
+      return rejectWithValue(extractErrorMessage(error, 'خطا در غیرفعال‌سازی پالیسی ارزیابی مکانی'));
+    }
+  }
+);
+
+export const seedDefaultLocationPolicies = createAsyncThunk(
+  'admin/seedDefaultLocationPolicies',
+  async (_, { rejectWithValue }) => {
+    try {
+      return (await api.post('/admin/location-policies/seed-defaults/')).data;
+    } catch (error) {
+      return rejectWithValue(extractErrorMessage(error, 'خطا در ایجاد الگوهای پیشنهادی'));
+    }
+  }
+);
+
 const initialState = {
   positions: [],
   skillLevels: [],
   employmentTypes: [],
   leaveTypes: [],
+  locationPolicies: [],
+  taskTypes: [],
+  projectsDropdown: [],
   loading: false,
   error: null,
   updateStatus: {
@@ -268,6 +352,15 @@ const dropdownsSlice = createSlice({
       })
       .addCase(fetchLeaveTypes.fulfilled, (state, action) => {
         state.leaveTypes = action.payload;
+      })
+      .addCase(fetchLocationPolicies.fulfilled, (state, action) => {
+        state.locationPolicies = action.payload;
+      })
+      .addCase(fetchTaskTypesDropdown.fulfilled, (state, action) => {
+        state.taskTypes = action.payload;
+      })
+      .addCase(fetchProjectsDropdown.fulfilled, (state, action) => {
+        state.projectsDropdown = action.payload;
       })
 
       .addCase(createEmploymentType.pending, (state) => {
@@ -410,6 +503,59 @@ const dropdownsSlice = createSlice({
       })
       .addCase(deleteLeaveType.rejected, (state, action) => {
         state.updateStatus = { loading: false, success: false, error: action.payload, actionType: 'delete', domain: 'leaveType' };
+      })
+
+      .addCase(createLocationPolicy.pending, (state) => {
+        state.updateStatus = { loading: true, success: false, error: null, actionType: 'create', domain: 'locationPolicy' };
+      })
+      .addCase(createLocationPolicy.fulfilled, (state, action) => {
+        if (action.payload.is_default_fallback) {
+          state.locationPolicies = state.locationPolicies.map((p) => ({ ...p, is_default_fallback: false }));
+        }
+        state.locationPolicies.push(action.payload);
+        state.locationPolicies.sort((a, b) => b.priority - a.priority);
+        state.updateStatus = { loading: false, success: true, error: null, actionType: 'create', domain: 'locationPolicy' };
+      })
+      .addCase(createLocationPolicy.rejected, (state, action) => {
+        state.updateStatus = { loading: false, success: false, error: action.payload, actionType: 'create', domain: 'locationPolicy' };
+      })
+
+      .addCase(updateLocationPolicy.pending, (state) => {
+        state.updateStatus = { loading: true, success: false, error: null, actionType: 'update', domain: 'locationPolicy' };
+      })
+      .addCase(updateLocationPolicy.fulfilled, (state, action) => {
+        if (action.payload.is_default_fallback) {
+          state.locationPolicies = state.locationPolicies.map((p) => ({ ...p, is_default_fallback: false }));
+        }
+        const i = state.locationPolicies.findIndex((p) => p.id === action.payload.id);
+        if (i !== -1) state.locationPolicies[i] = action.payload;
+        state.locationPolicies.sort((a, b) => b.priority - a.priority);
+        state.updateStatus = { loading: false, success: true, error: null, actionType: 'update', domain: 'locationPolicy' };
+      })
+      .addCase(updateLocationPolicy.rejected, (state, action) => {
+        state.updateStatus = { loading: false, success: false, error: action.payload, actionType: 'update', domain: 'locationPolicy' };
+      })
+
+      .addCase(deleteLocationPolicy.pending, (state) => {
+        state.updateStatus = { loading: true, success: false, error: null, actionType: 'delete', domain: 'locationPolicy' };
+      })
+      .addCase(deleteLocationPolicy.fulfilled, (state, action) => {
+        state.locationPolicies = state.locationPolicies.filter((p) => p.id !== action.payload);
+        state.updateStatus = { loading: false, success: true, error: null, actionType: 'delete', domain: 'locationPolicy' };
+      })
+      .addCase(deleteLocationPolicy.rejected, (state, action) => {
+        state.updateStatus = { loading: false, success: false, error: action.payload, actionType: 'delete', domain: 'locationPolicy' };
+      })
+
+      .addCase(seedDefaultLocationPolicies.pending, (state) => {
+        state.updateStatus = { loading: true, success: false, error: null, actionType: 'seed', domain: 'locationPolicy' };
+      })
+      .addCase(seedDefaultLocationPolicies.fulfilled, (state, action) => {
+        state.locationPolicies = action.payload.policies || [];
+        state.updateStatus = { loading: false, success: true, error: null, actionType: 'seed', domain: 'locationPolicy' };
+      })
+      .addCase(seedDefaultLocationPolicies.rejected, (state, action) => {
+        state.updateStatus = { loading: false, success: false, error: action.payload, actionType: 'seed', domain: 'locationPolicy' };
       });
   },
 });

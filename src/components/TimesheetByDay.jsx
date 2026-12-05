@@ -1,4 +1,3 @@
-// src/components/TimesheetByDay.jsx
 import React, { useState, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -18,6 +17,16 @@ import {
 
 const toPersianDigits = (value) =>
   String(value ?? '').replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
+
+const formatMinutesShort = (minutes) => {
+  const mins = Number(minutes) || 0;
+  if (mins <= 0) return '۰ د';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `${toPersianDigits(m)} د`;
+  if (m === 0) return `${toPersianDigits(h)} س`;
+  return `${toPersianDigits(h)}س ${toPersianDigits(m)}د`;
+};
 
 const JALALI_MONTH_NAMES = [
   '',
@@ -130,8 +139,106 @@ const StatusBadge = ({ status }) => {
   );
 };
 
+const ComplianceCell = ({ stats, isDark }) => {
+  const comp = stats?.compliance;
+  if (!comp) {
+    return (
+      <span className={`text-[10px] print:text-[7px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+        ---
+      </span>
+    );
+  }
+
+  const badgeStyleMap = {
+    COMPLIANT: isDark
+      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 print:bg-emerald-50 print:text-emerald-900'
+      : 'bg-emerald-50 text-emerald-800 border-emerald-600/35',
+    EXCUSED: isDark
+      ? 'bg-sky-400/15 text-sky-300 border-sky-400/40 print:bg-sky-50 print:text-sky-900'
+      : 'bg-sky-50 text-sky-800 border-sky-600/35',
+    WARNING: isDark
+      ? 'bg-amber-500/15 text-amber-300 border-amber-500/45 print:bg-amber-50 print:text-amber-900'
+      : 'bg-amber-50 text-amber-800 border-amber-600/40',
+    VIOLATION: isDark
+      ? 'bg-red-500/15 text-red-300 border-red-500/45 print:bg-red-50 print:text-red-800'
+      : 'bg-red-50 text-red-700 border-red-600/40',
+    EXEMPT: isDark
+      ? 'bg-slate-500/15 text-slate-300 border-slate-400/30 print:bg-slate-100 print:text-slate-800'
+      : 'bg-slate-100 text-slate-700 border-slate-400/40',
+    NO_DATA: isDark
+      ? 'bg-slate-600/20 text-slate-400 border-slate-500/35 print:bg-slate-100 print:text-slate-700'
+      : 'bg-slate-100 text-slate-600 border-slate-400/40',
+  };
+
+  const excuses = comp.excuses || [];
+  const flags = comp.flags || [];
+
+  return (
+    <div className="space-y-1 text-right min-w-[165px] print:min-w-0">
+      <div className="flex items-center justify-between gap-1 flex-wrap">
+        <span
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 print:px-1 print:py-0 rounded-[2px] border text-[10px] print:text-[6.5px] font-bold whitespace-nowrap ${
+            badgeStyleMap[comp.status] || badgeStyleMap.EXEMPT
+          }`}
+        >
+          <span>{comp.status_label}</span>
+          {comp.status !== 'EXEMPT' && comp.status !== 'NO_DATA' && (
+            <span className="tabular-nums">({toPersianDigits(comp.score)}٪)</span>
+          )}
+        </span>
+      </div>
+
+      <div
+        className={`text-[9.5px] print:text-[6.5px] truncate max-w-[180px] print:max-w-none ${
+          isDark ? 'text-slate-400 print:text-slate-700' : 'text-slate-600'
+        }`}
+        title={comp.policy_name}
+      >
+        قانون: {comp.policy_name}
+      </div>
+
+      {excuses.length > 0 && (
+        <div className="flex flex-col gap-0.5">
+          {excuses.slice(0, 2).map((exc, i) => (
+            <div
+              key={i}
+              title={`${exc.label} (${toPersianDigits(exc.minutes)} دقیقه)`}
+              className={`text-[9px] print:text-[6.5px] px-1 py-0.5 rounded-[2px] border truncate max-w-[185px] print:max-w-none ${
+                isDark
+                  ? 'bg-sky-400/10 border-sky-400/30 text-sky-300 print:bg-transparent print:border-0 print:text-slate-800'
+                  : 'bg-sky-50 border-sky-600/25 text-sky-800 print:bg-transparent print:border-0'
+              }`}
+            >
+              {exc.label} ({formatMinutesShort(exc.minutes)})
+            </div>
+          ))}
+        </div>
+      )}
+
+      {flags.length > 0 && (
+        <div className="flex flex-col gap-0.5">
+          {flags.slice(0, 2).map((flg, i) => (
+            <div
+              key={i}
+              title={flg}
+              className={`text-[9px] print:text-[6.5px] px-1 py-0.5 rounded-[2px] border truncate max-w-[185px] print:max-w-none ${
+                isDark
+                  ? 'bg-red-500/10 border-red-500/30 text-red-300 print:bg-transparent print:border-0 print:text-red-800'
+                  : 'bg-red-50 border-red-600/25 text-red-700 print:bg-transparent print:border-0'
+              }`}
+            >
+              {flg}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
 const DailyGpsMiniDonut = ({ stats, isDark }) => {
-  if (!stats || stats.total_logs === 0) {
+  const comp = stats?.compliance;
+  if (!stats || (!comp && stats.total_logs === 0)) {
     return (
       <span className={`text-[10px] print:text-[7px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
         ---
@@ -140,21 +247,25 @@ const DailyGpsMiniDonut = ({ stats, isDark }) => {
   }
 
   const inside = stats.chart_data?.inside_project_percent ?? 0;
+  const excused = stats.chart_data?.excused_percent ?? 0;
   const outside = stats.chart_data?.outside_project_percent ?? 0;
+  const off = stats.chart_data?.gps_off_percent ?? 0;
+
   const stop1 = inside;
-  const stop2 = Math.min(100, inside + outside);
+  const stop2 = Math.min(100, stop1 + excused);
+  const stop3 = Math.min(100, stop2 + outside);
+  const effectiveOk = Math.min(100, Math.round(inside + excused));
 
   return (
     <div
       className="relative w-9 h-9 rounded-full mx-auto shrink-0 print:w-3.5 print:h-3.5"
-      title={`داخل محدوده: ${inside}% | خارج محدوده: ${outside}% | خاموش: ${
-        stats.chart_data?.gps_off_percent ?? 0
-      }%`}
+      title={`محدوده مجاز: ${inside}% | خروج موجه: ${excused}% | خارج ناموجه: ${outside}% | خاموشی GPS: ${off}%`}
       style={{
         background: `conic-gradient(
           #10b981 0% ${stop1}%,
-          #f59e0b ${stop1}% ${stop2}%,
-          #ef4444 ${stop2}% 100%
+          #38bdf8 ${stop1}% ${stop2}%,
+          #f59e0b ${stop2}% ${stop3}%,
+          #ef4444 ${stop3}% 100%
         )`,
       }}
     >
@@ -168,7 +279,7 @@ const DailyGpsMiniDonut = ({ stats, isDark }) => {
             isDark ? 'text-slate-100' : 'text-slate-900'
           }`}
         >
-          {toPersianDigits(Math.round(inside))}٪
+          {toPersianDigits(effectiveOk)}٪
         </span>
       </div>
     </div>
@@ -407,7 +518,7 @@ const TimesheetByDay = ({
     }
   });
 
-  const totalColSpan = 12 + maxAttCount * 2 + maxOtCount * 2;
+  const totalColSpan = 13 + maxAttCount * 2 + maxOtCount * 2;
   const borderHairline = isDark ? 'border-slate-400/15' : 'border-slate-900/15';
   const textPrimary = isDark ? 'text-slate-100 print:text-slate-900' : 'text-slate-900';
   const textSecondary = isDark ? 'text-slate-400 print:text-slate-600' : 'text-slate-600';
@@ -443,7 +554,7 @@ const TimesheetByDay = ({
               }`}
             >
               <th
-                className={`px-2.5 py-2.5 text-right font-bold min-w-[155px] print:min-w-0 sticky right-0 z-30 border-e print:static ${
+                className={`px-2.5 py-2.5 text-right font-bold min-w-[165px] print:min-w-0 sticky right-0 z-30 border-e print:static ${
                   isDark
                     ? 'bg-tactical-surface2 border-slate-400/20 print:bg-slate-200'
                     : 'bg-tactical-lightElevated border-slate-900/15'
@@ -451,7 +562,7 @@ const TimesheetByDay = ({
               >
                 ردیف و نام پرسنل
               </th>
-              <th className={`px-2 py-2.5 text-center font-bold min-w-[170px] print:min-w-0 border-e ${borderHairline}`}>
+              <th className={`px-2 py-2.5 text-center font-bold min-w-[160px] print:min-w-0 border-e ${borderHairline}`}>
                 وضعیت <span className="no-print">/ پیامک</span>
               </th>
 
@@ -507,11 +618,11 @@ const TimesheetByDay = ({
                 <br />
                 اضافه‌کار
               </th>
-              <th className={`px-2 py-2.5 text-center font-bold min-w-[185px] print:min-w-0 border-e ${borderHairline}`}>
+              <th className={`px-2 py-2.5 text-center font-bold min-w-[175px] print:min-w-0 border-e ${borderHairline}`}>
                 مراحل تأیید
               </th>
               <th
-                className={`px-2 py-2.5 text-center font-bold min-w-[140px] print:min-w-0 border-e-2 ${
+                className={`px-2 py-2.5 text-center font-bold min-w-[130px] print:min-w-0 border-e-2 ${
                   isDark ? 'border-slate-400/30' : 'border-slate-900/25'
                 }`}
               >
@@ -520,7 +631,15 @@ const TimesheetByDay = ({
                 (کل / شب / جمعه)
               </th>
 
-              {/* ۶ ستون آمار مکانی همان روز */}
+              <th
+                className={`px-2 py-2.5 text-center font-bold min-w-[175px] print:min-w-0 border-e ${borderHairline} ${
+                  isDark ? 'text-sky-300 print:text-slate-900' : 'text-sky-800'
+                }`}
+              >
+                انطباق مکانی و
+                <br />
+                شواهد توجیه
+              </th>
               <th className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline}`}>
                 مسافت
                 <br />
@@ -536,9 +655,9 @@ const TimesheetByDay = ({
                   isDark ? 'text-emerald-400 print:text-slate-900' : 'text-emerald-700'
                 }`}
               >
-                داخل
-                <br />
                 محدوده
+                <br />
+                مجاز
               </th>
               <th
                 className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline} ${
@@ -547,16 +666,16 @@ const TimesheetByDay = ({
               >
                 خارج
                 <br />
-                محدوده
+                ناموجه
               </th>
               <th
                 className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline} ${
                   isDark ? 'text-red-400 print:text-slate-900' : 'text-red-700'
                 }`}
               >
-                خاموش /
+                خاموشی
                 <br />
-                خطا
+                GPS
               </th>
               <th className="px-2 py-2.5 text-center font-bold whitespace-nowrap">
                 نمودار
@@ -686,6 +805,7 @@ const TimesheetByDay = ({
 
               const gpsKey = `${worker.worker_id}:${day.gregorian_date}`;
               const gps = dailyLocationStats[gpsKey];
+              const tb = gps?.compliance?.time_breakdown;
               const isRowGpsLoading =
                 loadingGpsKey === `row:${gpsKey}` || loadingGpsKey === `day:${day.gregorian_date}`;
 
@@ -710,7 +830,6 @@ const TimesheetByDay = ({
                   key={`${day.gregorian_date}-${worker.worker_id}`}
                   className={`transition-colors duration-150 print-row-avoid-break ${rowBgClass}`}
                 >
-                  {/* ستون ثابت نام کارگر */}
                   <td
                     className={`px-2.5 py-2 text-right font-bold sticky right-0 z-10 border-e border-s-[3px] align-middle print:static print:border-s ${borderHairline} ${stickyBgClass} ${textPrimary} ${
                       isEven
@@ -732,9 +851,16 @@ const TimesheetByDay = ({
                       >
                         {toPersianDigits(workerIndex)}
                       </span>
-                      <span className="tracking-normal truncate max-w-[120px] print:max-w-none print:whitespace-nowrap" title={worker.worker_name}>
-                        {worker.worker_name}
-                      </span>
+                      <div className="min-w-0">
+                        <div className="tracking-normal truncate max-w-[125px] print:max-w-none print:whitespace-nowrap" title={worker.worker_name}>
+                          {worker.worker_name}
+                        </div>
+                        {worker.position_title && (
+                          <div className={`text-[9px] font-medium truncate max-w-[125px] print:hidden ${textSecondary}`}>
+                            {worker.position_title}
+                          </div>
+                        )}
+                      </div>
 
                       {worker.status === 'PRESENT' && onFetchSingleWorkerDayGps && (
                         <button
@@ -762,7 +888,6 @@ const TimesheetByDay = ({
                     </div>
                   </td>
 
-                  {/* وضعیت و عملیات پیامک */}
                   <td className={`px-2 py-2 border-e align-middle ${borderHairline}`}>
                     <div className="flex flex-wrap items-center justify-center gap-1.5 print:gap-0.5">
                       <StatusBadge status={isIncomplete ? 'خروج نخورده' : worker.status} />
@@ -826,7 +951,6 @@ const TimesheetByDay = ({
                     )}
                   </td>
 
-                  {/* ستون‌های ورود ۱ / خروج ۱ ... */}
                   {Array.from({ length: maxAttCount }).map((_, idx) => {
                     const log = attendanceLogs[idx];
                     const nextDay = log?.time_in && log?.time_out && log.time_out < log.time_in;
@@ -881,7 +1005,6 @@ const TimesheetByDay = ({
                     );
                   })}
 
-                  {/* ستون‌های اضافه‌کار از / تا */}
                   {Array.from({ length: maxOtCount }).map((_, idx) => {
                     const ot = overtimeLogs[idx];
                     return (
@@ -922,7 +1045,6 @@ const TimesheetByDay = ({
                     );
                   })}
 
-                  {/* جمع اضافه‌کار (سیستم) */}
                   <td
                     dir="ltr"
                     className={`px-2 py-2 border-e text-center align-middle tabular-nums font-semibold whitespace-nowrap ${borderHairline} ${
@@ -938,7 +1060,6 @@ const TimesheetByDay = ({
                       : '-'}
                   </td>
 
-                  {/* تاییدشده اضافه‌کار */}
                   <td
                     dir="ltr"
                     className={`px-2 py-2 border-e text-center align-middle tabular-nums font-bold whitespace-nowrap ${borderHairline} ${
@@ -954,7 +1075,6 @@ const TimesheetByDay = ({
                       : '-'}
                   </td>
 
-                  {/* مراحل تأیید */}
                   <td className={`px-2 py-1.5 border-e align-middle ${borderHairline}`}>
                     <div className="flex flex-col gap-1 print:gap-0.5">
                       {overtimeLogs.length > 0 ? (
@@ -975,7 +1095,6 @@ const TimesheetByDay = ({
                     </div>
                   </td>
 
-                  {/* کارکرد (کل / شب / جمعه) */}
                   <td
                     className={`px-2 py-2 text-center align-middle border-e-2 print:border-e ${
                       isDark ? 'border-slate-400/30' : 'border-slate-900/25'
@@ -1027,11 +1146,18 @@ const TimesheetByDay = ({
                     </div>
                   </td>
 
-                  {/* ۶ ستون آمار موقعیت مکانی همان روز */}
+                  <td className={`px-2 py-2 align-middle border-e ${borderHairline}`}>
+                    {isRowGpsLoading ? (
+                      <span className="text-[10px] text-sky-400">در حال تحلیل...</span>
+                    ) : (
+                      <ComplianceCell stats={gps} isDark={isDark} />
+                    )}
+                  </td>
+
                   <td className={`px-2 py-2 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
                     {isRowGpsLoading ? (
                       <span className="text-[10px] text-sky-400">...</span>
-                    ) : gps && gps.total_logs > 0 ? (
+                    ) : gps && (gps.total_logs > 0 || gps.compliance) ? (
                       <span className={`font-bold ${isDark ? 'text-sky-300 print:text-slate-900' : 'text-sky-800'}`}>
                         {toPersianDigits(gps.distance_kilometers)}
                       </span>
@@ -1041,7 +1167,7 @@ const TimesheetByDay = ({
                   </td>
 
                   <td className={`px-2 py-2 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
-                    {gps && gps.total_logs > 0 ? (
+                    {gps && (gps.total_logs > 0 || gps.compliance) ? (
                       <span className={`font-semibold ${textPrimary}`}>
                         {toPersianDigits(gps.total_logs)}
                       </span>
@@ -1051,14 +1177,25 @@ const TimesheetByDay = ({
                   </td>
 
                   <td className={`px-2 py-2 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
-                    {gps && gps.total_logs > 0 ? (
+                    {gps && (gps.total_logs > 0 || gps.compliance) ? (
                       <div className="leading-tight print:flex print:items-center print:justify-center print:gap-0.5">
                         <div className={`font-bold ${isDark ? 'text-emerald-400 print:text-slate-900' : 'text-emerald-700'}`}>
                           {toPersianDigits(gps.chart_data?.inside_project_percent ?? 0)}٪
                         </div>
                         <div className={`text-[9px] print:text-[6.5px] ${textSecondary}`}>
-                          ({toPersianDigits(gps.raw_counts?.inside ?? 0)})
+                          {tb
+                            ? formatMinutesShort(
+                                (tb.inside_assigned_minutes || 0) +
+                                  (tb.inside_other_projects_minutes || 0) +
+                                  (tb.transit_minutes || 0)
+                              )
+                            : `(${toPersianDigits(gps.raw_counts?.inside ?? 0)})`}
                         </div>
+                        {(tb?.excused_outside_minutes || 0) > 0 && (
+                          <div className={`text-[9px] font-bold print:text-[6.5px] ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
+                            +{toPersianDigits(gps.chart_data?.excused_percent ?? 0)}٪ موجه
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <span className="opacity-30">-</span>
@@ -1066,13 +1203,15 @@ const TimesheetByDay = ({
                   </td>
 
                   <td className={`px-2 py-2 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
-                    {gps && gps.total_logs > 0 ? (
+                    {gps && (gps.total_logs > 0 || gps.compliance) ? (
                       <div className="leading-tight print:flex print:items-center print:justify-center print:gap-0.5">
                         <div className={`font-bold ${isDark ? 'text-amber-400 print:text-slate-900' : 'text-amber-700'}`}>
                           {toPersianDigits(gps.chart_data?.outside_project_percent ?? 0)}٪
                         </div>
                         <div className={`text-[9px] print:text-[6.5px] ${textSecondary}`}>
-                          ({toPersianDigits(gps.raw_counts?.outside ?? 0)})
+                          {tb
+                            ? formatMinutesShort(tb.unexplained_outside_minutes || 0)
+                            : `(${toPersianDigits(gps.raw_counts?.outside ?? 0)})`}
                         </div>
                       </div>
                     ) : (
@@ -1081,13 +1220,15 @@ const TimesheetByDay = ({
                   </td>
 
                   <td className={`px-2 py-2 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
-                    {gps && gps.total_logs > 0 ? (
+                    {gps && (gps.total_logs > 0 || gps.compliance) ? (
                       <div className="leading-tight print:flex print:items-center print:justify-center print:gap-0.5">
                         <div className={`font-bold ${isDark ? 'text-red-400 print:text-slate-900' : 'text-red-700'}`}>
                           {toPersianDigits(gps.chart_data?.gps_off_percent ?? 0)}٪
                         </div>
                         <div className={`text-[9px] print:text-[6.5px] ${textSecondary}`}>
-                          ({toPersianDigits(gps.raw_counts?.off ?? 0)})
+                          {tb
+                            ? formatMinutesShort(tb.gps_off_minutes || 0)
+                            : `(${toPersianDigits(gps.raw_counts?.off ?? 0)})`}
                         </div>
                       </div>
                     ) : (

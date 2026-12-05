@@ -10,6 +10,7 @@ import {
   FaStar,
   FaUmbrellaBeach,
   FaBell,
+  FaMapMarkedAlt,
   FaExclamationTriangle,
   FaInfoCircle,
 } from 'react-icons/fa';
@@ -22,6 +23,7 @@ import PositionsSettings from '../../components/admin/settings/PositionsSettings
 import SkillLevelsSettings from '../../components/admin/settings/SkillLevelsSettings';
 import LeaveTypesSettings from '../../components/admin/settings/LeaveTypesSettings';
 import ReminderSettings from '../../components/admin/settings/ReminderSettings';
+import LocationPoliciesSettings from '../../components/admin/settings/LocationPoliciesSettings';
 
 const formatPersianDigits = (value) => {
   if (value === null || value === undefined || value === '') return '';
@@ -33,6 +35,7 @@ const TABS_CONFIG = [
   { id: 'positions', label: 'سمت‌ها و چارت سازمانی', icon: <FaSitemap /> },
   { id: 'skill-levels', label: 'سطوح مهارت فنی', icon: <FaStar /> },
   { id: 'leave-types', label: 'انواع مرخصی', icon: <FaUmbrellaBeach /> },
+  { id: 'location-policies', label: 'قوانین حضور مکانی', icon: <FaMapMarkedAlt /> },
   { id: 'reminders', label: 'قوانین یادآوری پیامکی', icon: <FaBell /> },
 ];
 
@@ -57,6 +60,7 @@ const SettingsScreen = () => {
     skillLevels = [],
     employmentTypes = [],
     leaveTypes = [],
+    locationPolicies = [],
     loading: dropdownsLoading,
     error: dropdownsError,
   } = useSelector((state) => state.admin.dropdowns || {});
@@ -89,7 +93,8 @@ const SettingsScreen = () => {
     positions.length > 0 ||
     skillLevels.length > 0 ||
     employmentTypes.length > 0 ||
-    leaveTypes.length > 0;
+    leaveTypes.length > 0 ||
+    locationPolicies.length > 0;
 
   if (dropdownsLoading && !hasAnyCachedData) {
     return (
@@ -159,6 +164,8 @@ const SettingsScreen = () => {
             <span>سطوح مهارت: {formatPersianDigits(skillLevels.length)}</span>
             <span className="opacity-35">|</span>
             <span>انواع مرخصی: {formatPersianDigits(leaveTypes.length)}</span>
+            <span className="opacity-35">|</span>
+            <span>پالیسی‌های مکانی: {formatPersianDigits(locationPolicies.length)}</span>
           </div>
         </div>
 
@@ -240,7 +247,7 @@ const SettingsScreen = () => {
               <div>
                 <h1 className="text-lg md:text-xl font-black">تنظیمات و پیکربندی سامانه</h1>
                 <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                  مدیریت پارامترهای پایه منابع انسانی، ساختار سازمانی، مرخصی‌ها و هشدارهای پیامکی
+                  مدیریت پارامترهای پایه منابع انسانی، ساختار سازمانی، قوانین حضور مکانی و هشدارهای پیامکی
                 </p>
               </div>
             </div>
@@ -315,6 +322,7 @@ const SettingsScreen = () => {
             {activeTab === 'positions' && <PositionsSettings />}
             {activeTab === 'skill-levels' && <SkillLevelsSettings />}
             {activeTab === 'leave-types' && <LeaveTypesSettings />}
+            {activeTab === 'location-policies' && <LocationPoliciesSettings />}
             {activeTab === 'reminders' && <ReminderSettings />}
           </div>
 
