@@ -141,7 +141,7 @@ const UserCard = ({ user, onClick, isDark }) => {
                 }`}
               >
                 <FaHardHat className="text-[10px]" />
-                <span>عملیاتی</span>
+                <span>نیروی سازمان</span>
               </span>
             )}
 
