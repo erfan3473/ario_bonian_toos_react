@@ -20,6 +20,7 @@ import {
   FaExclamationTriangle,
   FaPhoneAlt,
   FaEnvelope,
+  FaRoute
 } from 'react-icons/fa';
 
 const MARITAL_DICT = {
@@ -226,6 +227,15 @@ const UserDashboard = () => {
       accentClass: isDark
         ? 'border-r-tactical-cyan text-tactical-cyan'
         : 'border-r-brand-700 text-brand-700',
+    },
+    {
+      path: `/admin/users/${userId}/routes`,
+      label: 'مسیرهای تردد و ژئوفنس مسیرمحور',
+      description: 'استخراج مسیر از تاریخچه تردد و تخصیص روزانه به پرسنل',
+      icon: <FaRoute />,
+      accentClass: isDark
+        ? 'border-r-tactical-emerald text-tactical-emerald'
+        : 'border-r-emerald-600 text-emerald-700',
     },
   ];
 

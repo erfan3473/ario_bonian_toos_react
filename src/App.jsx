@@ -36,6 +36,7 @@ import TaskViewPage from './pages/TaskViewPage';
 import RoutineListPage from './pages/RoutineListPage';
 import RoutineTemplatesPage from './pages/RoutineTemplatesPage';
 import BoqManagementScreen from './screens/admin/BoqManagementScreen';
+import UserRouteManagement from './screens/admin/user-details/UserRouteManagement';
 import { Toaster } from 'react-hot-toast';
 import {
   fetchNotifications,
@@ -400,6 +401,10 @@ function App() {
             <Route
               path="/admin/users/:userId/location-history"
               element={<UserLocationHistory />}
+            />
+            <Route
+              path="/admin/users/:userId/routes"
+              element={<UserRouteManagement />}
             />
             <Route path="/admin/users/:userId" element={<UserDashboard />} />
             <Route
