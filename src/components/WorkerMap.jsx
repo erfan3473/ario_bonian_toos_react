@@ -44,6 +44,17 @@ const calculateDistance = (lat1, lon1, lat2, lon2) => {
   return R * c;
 };
 
+const normalizeLatLng = (pt) => {
+  if (!Array.isArray(pt) || pt.length < 2) return null;
+  const a = Number(pt[0]);
+  const b = Number(pt[1]);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  if (Math.abs(a) > 42 && Math.abs(b) <= 42) {
+    return [b, a];
+  }
+  return [a, b];
+};
+
 const getWorkerGpsStatus = (worker) => {
   const gpsOff = worker.gps_enabled === false;
   const locationOff = worker.location_enabled === false;
@@ -823,27 +834,34 @@ const WorkerMap = ({
       `;
 
       if (template.polygon_coordinates?.length > 0) {
-        const correctedPolygon = template.polygon_coordinates.map((pt) => [pt[1], pt[0]]);
-        L.polygon(correctedPolygon, { color: '#8B5CF6', weight: 2, fillOpacity: 0.2 })
-          .bindPopup(L.popup({ className: 'sharp-popup' }).setContent(popupContent))
-          .addTo(layerGroup);
+        const correctedPolygon = template.polygon_coordinates.map(normalizeLatLng).filter(Boolean);
+        if (correctedPolygon.length >= 3) {
+          L.polygon(correctedPolygon, { color: '#8B5CF6', weight: 2, fillOpacity: 0.2 })
+            .bindPopup(L.popup({ className: 'sharp-popup' }).setContent(popupContent))
+            .addTo(layerGroup);
+        }
       } else if (template.line_coordinates?.length > 0) {
-        const correctedLine = template.line_coordinates.map((pt) => [pt[1], pt[0]]);
-        L.polyline(correctedLine, { color: '#10B981', weight: 3 })
-          .bindPopup(L.popup({ className: 'sharp-popup' }).setContent(popupContent))
-          .addTo(layerGroup);
+        const correctedLine = template.line_coordinates.map(normalizeLatLng).filter(Boolean);
+        if (correctedLine.length >= 2) {
+          L.polyline(correctedLine, { color: '#10B981', weight: 3 })
+            .bindPopup(L.popup({ className: 'sharp-popup' }).setContent(popupContent))
+            .addTo(layerGroup);
+        }
       } else if (template.multi_line_coordinates?.length > 0) {
-        const correctedMultiLine = template.multi_line_coordinates.map((line) =>
-          line.map((pt) => [pt[1], pt[0]])
-        );
-        L.polyline(correctedMultiLine, { color: '#F59E0B', weight: 3 })
-          .bindPopup(L.popup({ className: 'sharp-popup' }).setContent(popupContent))
-          .addTo(layerGroup);
+        const correctedMultiLine = template.multi_line_coordinates
+          .map((line) => line.map(normalizeLatLng).filter(Boolean))
+          .filter((line) => line.length >= 2);
+        if (correctedMultiLine.length > 0) {
+          L.polyline(correctedMultiLine, { color: '#F59E0B', weight: 3 })
+            .bindPopup(L.popup({ className: 'sharp-popup' }).setContent(popupContent))
+            .addTo(layerGroup);
+        }
       }
     });
 
     filteredFeatures.forEach((feature) => {
-      if (feature.location_coordinates?.length === 2) {
+      const normalizedCoords = normalizeLatLng(feature.location_coordinates);
+      if (normalizedCoords) {
         const svgIcon = feature.icon_detail?.icon_svg || null;
         const popupContent = `
           <div style="font-family:Tahoma;font-size:13px;text-align:right;min-width:140px;">
@@ -852,7 +870,7 @@ const WorkerMap = ({
             ${feature.description ? `<div style="margin-top:4px;font-size:11px;color:#4B5563;">${feature.description}</div>` : ''}
           </div>
         `;
-        L.marker(feature.location_coordinates, { icon: createFeatureIcon(svgIcon) })
+        L.marker(normalizedCoords, { icon: createFeatureIcon(svgIcon) })
           .bindPopup(L.popup({ className: 'sharp-popup' }).setContent(popupContent))
           .addTo(layerGroup);
       }
@@ -1076,7 +1094,6 @@ const WorkerMap = ({
                     {isPlaying ? '⏸' : '▶'}
                   </button>
 
-                  {/* انتخاب ضریب سرعت پخش */}
                   <div
                     className="flex items-center bg-gray-800/90 border border-gray-700 rounded-lg p-0.5 font-mono text-[10px] sm:text-[11px]"
                     dir="ltr"
