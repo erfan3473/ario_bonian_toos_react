@@ -41,6 +41,17 @@ const formatPersianDigits = (value) => {
   return String(value).replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[digit]);
 };
 
+const normalizeLatLng = (pt) => {
+  if (!Array.isArray(pt) || pt.length < 2) return null;
+  const a = Number(pt[0]);
+  const b = Number(pt[1]);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  if (Math.abs(a) > 42 && Math.abs(b) <= 42) {
+    return [b, a];
+  }
+  return [a, b];
+};
+
 const UserRouteManagement = () => {
   const { userId } = useParams();
   const dispatch = useDispatch();
@@ -128,8 +139,9 @@ const UserRouteManagement = () => {
     if (extractedData) {
       return {
         type: extractedData.geometry_type,
-        line: extractedData.line_coordinates || [],
-        polygon: extractedData.polygon_coordinates || [],
+        line: (extractedData.line_coordinates || []).map(normalizeLatLng).filter(Boolean),
+        multiLine: [],
+        polygon: (extractedData.polygon_coordinates || []).map(normalizeLatLng).filter(Boolean),
         label: 'پیش‌نمایش مسیر استخراج‌شده از تاریخچه',
       };
     }
@@ -140,14 +152,27 @@ const UserRouteManagement = () => {
           return {
             type: 'POLYGON',
             line: [],
-            polygon: tpl.polygon_coordinates,
+            multiLine: [],
+            polygon: tpl.polygon_coordinates.map(normalizeLatLng).filter(Boolean),
             label: `قالب ذخیره‌شده: ${tpl.name}`,
           };
         }
         if (tpl.line_coordinates && tpl.line_coordinates.length >= 2) {
           return {
             type: 'LINE',
-            line: tpl.line_coordinates,
+            line: tpl.line_coordinates.map(normalizeLatLng).filter(Boolean),
+            multiLine: [],
+            polygon: [],
+            label: `قالب ذخیره‌شده: ${tpl.name}`,
+          };
+        }
+        if (tpl.multi_line_coordinates && tpl.multi_line_coordinates.length > 0) {
+          return {
+            type: 'MULTI_LINE',
+            line: [],
+            multiLine: tpl.multi_line_coordinates
+              .map((part) => part.map(normalizeLatLng).filter(Boolean))
+              .filter((part) => part.length >= 2),
             polygon: [],
             label: `قالب ذخیره‌شده: ${tpl.name}`,
           };
@@ -177,6 +202,13 @@ const UserRouteManagement = () => {
         fillColor: '#10B981',
         fillOpacity: 0.22,
         weight: 3,
+      }).addTo(map);
+    } else if (activePreviewGeometry.type === 'MULTI_LINE' && activePreviewGeometry.multiLine.length > 0) {
+      coords = activePreviewGeometry.multiLine.flat();
+      previewLayerRef.current = L.polyline(activePreviewGeometry.multiLine, {
+        color: '#F59E0B',
+        weight: 4,
+        opacity: 0.9,
       }).addTo(map);
     } else if (activePreviewGeometry.line.length >= 2) {
       coords = activePreviewGeometry.line;

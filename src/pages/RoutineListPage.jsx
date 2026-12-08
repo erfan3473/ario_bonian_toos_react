@@ -29,16 +29,15 @@ import {
     PencilSquareIcon,
     PlusIcon,
     QueueListIcon,
+    SparklesIcon,
     TrashIcon,
     XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { toast } from 'react-hot-toast';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import MonthlyRadar from '../components/routine/MonthlyRadar';
+import RoutineAIAssistantDrawer from '../components/routine/RoutineAIAssistantDrawer';
 
-// ---------------------------------------------------------
-// توابع کمکی
-// ---------------------------------------------------------
 const toPersianDigits = (value) =>
     String(value ?? '').replace(/\d/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
 
@@ -86,9 +85,6 @@ const CornerBrackets = ({ accent = 'cyan', isDark = true }) => {
     );
 };
 
-// ---------------------------------------------------------
-// کامپوننت اصلی بورد هفتگی (کارتابل)
-// ---------------------------------------------------------
 const RoutineListPage = () => {
     const dispatch = useDispatch();
     const {
@@ -127,7 +123,6 @@ const RoutineListPage = () => {
     const bottomScrollRef = useRef(null);
     const [scrollWidth, setScrollWidth] = useState(0);
 
-    // کنترل اسکرول هدر
     const isDraggingRef = useRef(false);
     const scrollMapRef = useRef(new WeakMap());
 
@@ -165,6 +160,7 @@ const RoutineListPage = () => {
 
     const [activeBoundary, setActiveBoundary] = useState(null);
     const [zoomedDay, setZoomedDay] = useState(null);
+    const [isAiDrawerOpen, setIsAiDrawerOpen] = useState(false);
 
     const [isQuickAdding, setIsQuickAdding] = useState(false);
     const [quickAddState, setQuickAddState] = useState({
@@ -245,7 +241,6 @@ const RoutineListPage = () => {
         return days;
     }, [weekDays]);
 
-    // پالت تاکتیکی متمایز برای تفکیک بازه‌های زمانی متوالی در هر ستون
     const themes = useMemo(
         () => [
             {
@@ -546,9 +541,6 @@ const RoutineListPage = () => {
         }
     };
 
-    // ---------------------------------------------------------
-    // کارت دراگ و دراپ (فشرده و تاکتیکی)
-    // ---------------------------------------------------------
     const renderDraggableItem = (item, index, isZoomed = false) => {
         const { parentRoutine } = item;
         const difficulty =
@@ -591,7 +583,6 @@ const RoutineListPage = () => {
                     >
                         <div className="flex relative overflow-hidden rounded-[2px] min-h-full">
                             <div className="w-full flex flex-col">
-                                {/* نوار بالایی کارت: عنوان قالب و زمان یادآوری */}
                                 <div className="flex justify-between items-start leading-none">
                                     <div
                                         className={`font-semibold inline-block px-1.5 py-[2.5px] w-fit truncate max-w-[72%] tracking-normal border-b border-e ${
@@ -626,7 +617,6 @@ const RoutineListPage = () => {
                                     )}
                                 </div>
 
-                                {/* متن وظیفه و دکمه تیک */}
                                 <div
                                     onClick={() => !toggleLoadingId && dispatch(toggleRoutineItem(item.id))}
                                     className={`flex items-start px-1.5 py-1 cursor-pointer w-full group transition-colors ${
@@ -684,7 +674,6 @@ const RoutineListPage = () => {
                                     </span>
                                 </div>
 
-                                {/* نوار پایینی کارت: وضعیت انجام و زمان تخمینی */}
                                 <div
                                     className={`flex justify-between items-center border-t mt-auto ${
                                         isDark
@@ -764,7 +753,6 @@ const RoutineListPage = () => {
                     : 'bg-tactical-lightCanvas text-slate-900 tactical-grid-light'
             }`}
         >
-            {/* نوار بالا: عنوان کارتابل، رادار ماهانه و ابزارها */}
             <div
                 className={`relative flex flex-col md:flex-row justify-between items-center px-2.5 py-1.5 mb-1 gap-2 shrink-0 rounded-[2px] border ${borderHairline} ${
                     isDark ? 'bg-tactical-surface1/95' : 'bg-white/95'
@@ -802,7 +790,6 @@ const RoutineListPage = () => {
                     </div>
                 </div>
 
-                {/* رادار ماهانه (بدون حبس z-index، بازشو روی اسکرول‌بار و ستون‌ها) */}
                 <div className="flex-1 w-full max-w-md mx-auto relative">
                     <MonthlyRadar
                         monthDays={monthDays}
@@ -815,6 +802,19 @@ const RoutineListPage = () => {
                 </div>
 
                 <div className="flex shrink-0 justify-center md:justify-end items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() => setIsAiDrawerOpen(true)}
+                        className={`h-8 inline-flex items-center justify-center gap-1.5 px-3 rounded-[2px] border font-semibold text-xs tracking-normal transition-colors duration-150 ${
+                            isDark
+                                ? 'bg-indigo-500/20 hover:bg-indigo-500/30 border-indigo-400/50 text-indigo-200'
+                                : 'bg-indigo-600 hover:bg-indigo-700 border-indigo-700 text-white'
+                        }`}
+                        title="ثبت سریع روتین و یادآور با هوش مصنوعی و ویس"
+                    >
+                        <SparklesIcon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="hidden sm:inline">دستیار AI</span>
+                    </button>
                     <button
                         type="button"
                         onClick={openSettingsModal}
@@ -842,7 +842,6 @@ const RoutineListPage = () => {
                 </div>
             </div>
 
-            {/* اسکرول‌بار افقی بالایی (z-[30] تا همیشه زیر پنل بازشونده رادار بماند) */}
             <div
                 ref={topScrollRef}
                 onScroll={handleTopScroll}
@@ -857,7 +856,6 @@ const RoutineListPage = () => {
                 <div style={{ width: scrollWidth, height: '1px' }} />
             </div>
 
-            {/* مودال تنظیمات زمان‌بندی درجات سختی */}
             {isSettingsOpen && (
                 <div className="fixed inset-0 z-[1050] flex items-center justify-center p-3 bg-black/75 backdrop-blur-sm">
                     <div
@@ -980,7 +978,6 @@ const RoutineListPage = () => {
                 </div>
             )}
 
-            {/* بورد ستون‌های روزهای هفته (Drag and Drop) */}
             <DragDropContext onDragStart={onDragStart} onDragEnd={onDragEnd}>
                 <div
                     ref={bottomScrollRef}
@@ -1055,7 +1052,6 @@ const RoutineListPage = () => {
                                     {isZoomed && <CornerBrackets accent="cyan" isDark={isDark} />}
                                     {day.isToday && !isZoomed && <CornerBrackets accent="amber" isDark={isDark} />}
 
-                                    {/* سرصفحه ستون روز */}
                                     <div
                                         className={`relative z-20 px-2 py-1.5 flex items-center justify-between border-b transition-colors ${
                                             isZoomed
@@ -1135,7 +1131,6 @@ const RoutineListPage = () => {
                                         </button>
                                     </div>
 
-                                    {/* بدنه اسکرول‌شونده بازه‌های زمانی ستون */}
                                     <div
                                         className="flex-1 overflow-y-auto no-scrollbar py-1.5 px-1 relative"
                                         onScroll={handleColumnScroll}
@@ -1172,14 +1167,12 @@ const RoutineListPage = () => {
 
                                             return (
                                                 <div key={boundaryKey} className="relative pl-0.5 pr-2.5 flex flex-col">
-                                                    {/* خط عمودی تایم‌لاین */}
                                                     <div
                                                         className={`absolute right-0.5 bottom-0 w-[1.5px] border-r border-dashed ${
                                                             block.theme.line
                                                         } ${index === 0 ? '-top-3' : 'top-0'}`}
                                                     />
 
-                                                    {/* نشانگر ساعت شروع و کنترل مرز */}
                                                     {block.startTime && (
                                                         <div className="absolute right-[2px] left-2 -top-[5px] flex items-center z-40">
                                                             <div className="flex items-center gap-1 shrink-0">
@@ -1303,7 +1296,6 @@ const RoutineListPage = () => {
                                                         </>
                                                     )}
 
-                                                    {/* دکمه نصف کردن بازه */}
                                                     {block.id !== 'UNASSIGNED' && (
                                                         <button
                                                             type="button"
@@ -1320,7 +1312,6 @@ const RoutineListPage = () => {
                                                         </button>
                                                     )}
 
-                                                    {/* ناحیه رهاسازی آیتم‌ها (Droppable) */}
                                                     <Droppable droppableId={boundaryKey}>
                                                         {(provided, snapshot) => (
                                                             <div
@@ -1406,7 +1397,6 @@ const RoutineListPage = () => {
                                                                 )}
                                                                 {provided.placeholder}
 
-                                                                {/* فرم افزودن سریع روتین */}
                                                                 {isThisFormOpen && (
                                                                     <form
                                                                         onSubmit={handleQuickSubmit}
@@ -1526,7 +1516,6 @@ const RoutineListPage = () => {
                                                         )}
                                                     </Droppable>
 
-                                                    {/* نشانگر ساعت پایان آخرین بازه */}
                                                     {index === columnBlocks.length - 1 && block.endTime && (
                                                         <div className="absolute right-[3px] -bottom-1.5 flex items-center gap-1 z-40">
                                                             <div
@@ -1560,7 +1549,6 @@ const RoutineListPage = () => {
                 </div>
             </DragDropContext>
 
-            {/* نوار ناوبری هفتگی پایین */}
             <div className="flex w-full justify-center mb-1 mt-1 shrink-0">
                 <div
                     className={`flex items-center rounded-[2px] p-0.5 border ${borderHairline} ${
@@ -1621,6 +1609,23 @@ const RoutineListPage = () => {
                     </button>
                 </div>
             </div>
+
+            <RoutineAIAssistantDrawer
+                isOpen={isAiDrawerOpen}
+                onClose={() => setIsAiDrawerOpen(false)}
+                isDark={isDark}
+                mode="planner"
+                onRoutineMutated={() => {
+                    if (monthDays.length > 0) {
+                        dispatch(
+                            fetchWeeklyPlannerRoutines({
+                                startDate: monthDays[0].apiDate,
+                                endDate: monthDays[monthDays.length - 1].apiDate,
+                            })
+                        );
+                    }
+                }}
+            />
         </div>
     );
 };
