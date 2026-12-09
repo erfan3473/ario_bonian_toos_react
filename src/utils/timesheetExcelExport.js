@@ -192,178 +192,198 @@ export const exportTimesheetToExcel = ({
   startDate,
   endDate,
   projectName = 'همه پروژه‌ها',
+  exportMode = 'both',
 }) => {
-  if (!meta || !workers.length) return;
+  if (!meta) return;
+
+  const includeDaily = exportMode === 'daily' || exportMode === 'both';
+  const includeSummary = exportMode === 'summary' || exportMode === 'both';
+
+  const days = meta.days || [];
+  if (includeSummary && !includeDaily && !workers.length) return;
+  if (includeDaily && !includeSummary && !days.length) return;
+  if (includeDaily && includeSummary && !workers.length && !days.length) return;
 
   const wb = XLSX.utils.book_new();
   wb.Workbook = { Views: [{ RTL: true }] };
 
-  const days = meta.days || [];
+  if (includeDaily) {
+    let maxAttPairs = 1;
+    let maxOtPairs = 1;
 
-  let maxAttPairs = 1;
-  let maxOtPairs = 1;
-
-  days.forEach((day) => {
-    const dayWorkers = byDay[day.gregorian_date]?.workers || [];
-    dayWorkers.forEach((w) => {
-      if ((w.attendance_logs?.length || 0) > maxAttPairs) {
-        maxAttPairs = w.attendance_logs.length;
-      }
-      if ((w.overtime_logs?.length || 0) > maxOtPairs) {
-        maxOtPairs = w.overtime_logs.length;
-      }
+    days.forEach((day) => {
+      const dayWorkers = byDay[day.gregorian_date]?.workers || [];
+      dayWorkers.forEach((w) => {
+        if ((w.attendance_logs?.length || 0) > maxAttPairs) {
+          maxAttPairs = w.attendance_logs.length;
+        }
+        if ((w.overtime_logs?.length || 0) > maxOtPairs) {
+          maxOtPairs = w.overtime_logs.length;
+        }
+      });
     });
-  });
 
-  const dailyRows = [];
-  days.forEach((day) => {
-    const dayData = byDay[day.gregorian_date] || { workers: [] };
-    (dayData.workers || []).forEach((w, idx) => {
-      const attLogs = w.attendance_logs || [];
-      const otLogs = w.overtime_logs || [];
-      const isIncomplete = attLogs.some((l) => l.time_in && !l.time_out);
-      const gps = dailyLocationStats[`${w.worker_id}:${day.gregorian_date}`];
-      const comp = gps?.compliance;
+    const dailyRows = [];
+    days.forEach((day) => {
+      const dayData = byDay[day.gregorian_date] || { workers: [] };
+      (dayData.workers || []).forEach((w, idx) => {
+        const attLogs = w.attendance_logs || [];
+        const otLogs = w.overtime_logs || [];
+        const isIncomplete = attLogs.some((l) => l.time_in && !l.time_out);
+        const gps = dailyLocationStats[`${w.worker_id}:${day.gregorian_date}`];
+        const comp = gps?.compliance;
 
-      const rowObj = {
-        'تاریخ شمسی': `${day.year}/${day.month}/${day.day}`,
-        'روز هفته': day.weekday_name,
-        'نوع روز': getDayTypeLabel(day),
-        ردیف: idx + 1,
-        'نام پرسنل': w.worker_name || '-',
-        'سمت سازمانی': w.position_title || '-',
-        وضعیت: isIncomplete ? 'خروج نخورده' : STATUS_LABELS[w.status] || w.status || '-',
-        'وضعیت پیامک غیبت': w.status === 'ABSENT' ? (w.sms_sent ? 'ارسال شده' : 'ارسال نشده') : '-',
-      };
+        const rowObj = {
+          'تاریخ شمسی': `${day.year}/${day.month}/${day.day}`,
+          'روز هفته': day.weekday_name,
+          'نوع روز': getDayTypeLabel(day),
+          ردیف: idx + 1,
+          'نام پرسنل': w.worker_name || '-',
+          'سمت سازمانی': w.position_title || '-',
+          وضعیت: isIncomplete ? 'خروج نخورده' : STATUS_LABELS[w.status] || w.status || '-',
+          'وضعیت پیامک غیبت': w.status === 'ABSENT' ? (w.sms_sent ? 'ارسال شده' : 'ارسال نشده') : '-',
+        };
 
-      for (let i = 0; i < maxAttPairs; i++) {
-        const log = attLogs[i];
-        rowObj[`ورود ${i + 1}`] = log?.time_in || '-';
-        rowObj[`خروج ${i + 1}`] = log?.time_out
-          ? log.time_in && log.time_out < log.time_in
-            ? `${log.time_out} (+1)`
-            : log.time_out
-          : '-';
-      }
+        for (let i = 0; i < maxAttPairs; i++) {
+          const log = attLogs[i];
+          rowObj[`ورود ${i + 1}`] = log?.time_in || '-';
+          rowObj[`خروج ${i + 1}`] = log?.time_out
+            ? log.time_in && log.time_out < log.time_in
+              ? `${log.time_out} (+1)`
+              : log.time_out
+            : '-';
+        }
 
-      for (let i = 0; i < maxOtPairs; i++) {
-        const ot = otLogs[i];
-        rowObj[`اضافه‌کار از ${maxOtPairs > 1 ? i + 1 : ''}`.trim()] = ot?.time_in || '-';
-        rowObj[`اضافه‌کار تا ${maxOtPairs > 1 ? i + 1 : ''}`.trim()] = ot?.time_out || '-';
-      }
+        for (let i = 0; i < maxOtPairs; i++) {
+          const ot = otLogs[i];
+          rowObj[`اضافه‌کار از ${maxOtPairs > 1 ? i + 1 : ''}`.trim()] = ot?.time_in || '-';
+          rowObj[`اضافه‌کار تا ${maxOtPairs > 1 ? i + 1 : ''}`.trim()] = ot?.time_out || '-';
+        }
 
-      rowObj['جمع اضافه‌کار (سیستم)'] = w.calculated_overtime > 0 ? decimalHoursToHHMM(w.calculated_overtime) : '-';
-      rowObj['تاییدشده اضافه‌کار'] = w.overtime_hours > 0 ? decimalHoursToHHMM(w.overtime_hours) : '-';
-      rowObj['مراحل تأیید'] = formatApprovalSummary(w.overtime_approvals);
-      rowObj['کارکرد کل'] = decimalHoursToHHMM(w.hours_worked);
-      rowObj['شب‌کاری'] = w.night_hours > 0 ? decimalHoursToHHMM(w.night_hours) : '-';
-      rowObj['جمعه‌کاری'] = w.friday_hours > 0 ? decimalHoursToHHMM(w.friday_hours) : '-';
+        rowObj['جمع اضافه‌کار (سیستم)'] = w.calculated_overtime > 0 ? decimalHoursToHHMM(w.calculated_overtime) : '-';
+        rowObj['تاییدشده اضافه‌کار'] = w.overtime_hours > 0 ? decimalHoursToHHMM(w.overtime_hours) : '-';
+        rowObj['مراحل تأیید'] = formatApprovalSummary(w.overtime_approvals);
+        rowObj['کارکرد کل'] = decimalHoursToHHMM(w.hours_worked);
+        rowObj['شب‌کاری'] = w.night_hours > 0 ? decimalHoursToHHMM(w.night_hours) : '-';
+        rowObj['جمعه‌کاری'] = w.friday_hours > 0 ? decimalHoursToHHMM(w.friday_hours) : '-';
 
-      rowObj['پالیسی مکانی'] = comp ? comp.policy_name : '-';
-      rowObj['وضعیت انطباق مکانی'] = comp ? comp.status_label : '-';
-      rowObj['امتیاز مکانی'] = comp ? comp.score : '-';
-      rowObj['مسافت (کیلومتر)'] = gps ? gps.distance_kilometers : '-';
-      rowObj['تعداد نقاط'] = gps ? gps.total_logs : '-';
-      rowObj['محدوده مجاز (%)'] = comp ? `${gps.chart_data?.inside_project_percent ?? 0}%` : '-';
-      rowObj['خروج موجه (%)'] = comp ? `${gps.chart_data?.excused_percent ?? 0}%` : '-';
-      rowObj['خارج ناموجه (%)'] = comp ? `${gps.chart_data?.outside_project_percent ?? 0}%` : '-';
-      rowObj['خاموشی GPS (%)'] = comp ? `${gps.chart_data?.gps_off_percent ?? 0}%` : '-';
-      rowObj['شواهد توجیه و هشدارها'] = formatComplianceNotes(comp);
+        rowObj['پالیسی مکانی'] = comp ? comp.policy_name : '-';
+        rowObj['وضعیت انطباق مکانی'] = comp ? comp.status_label : '-';
+        rowObj['امتیاز مکانی'] = comp ? comp.score : '-';
+        rowObj['مسافت (کیلومتر)'] = gps ? gps.distance_kilometers : '-';
+        rowObj['تعداد نقاط'] = gps ? gps.total_logs : '-';
+        rowObj['محدوده مجاز (%)'] = comp ? `${gps.chart_data?.inside_project_percent ?? 0}%` : '-';
+        rowObj['خروج موجه (%)'] = comp ? `${gps.chart_data?.excused_percent ?? 0}%` : '-';
+        rowObj['خارج ناموجه (%)'] = comp ? `${gps.chart_data?.outside_project_percent ?? 0}%` : '-';
+        rowObj['خاموشی GPS (%)'] = comp ? `${gps.chart_data?.gps_off_percent ?? 0}%` : '-';
+        rowObj['شواهد توجیه و هشدارها'] = formatComplianceNotes(comp);
 
-      dailyRows.push(rowObj);
+        dailyRows.push(rowObj);
+      });
     });
-  });
 
-  if (dailyRows.length > 0) {
-    const wsDaily = XLSX.utils.json_to_sheet(dailyRows);
-    wsDaily['!cols'] = autoSizeColumns(dailyRows);
-    wsDaily['!views'] = [{ rightToLeft: true }];
-    XLSX.utils.book_append_sheet(wb, wsDaily, 'گزارش روزانه');
+    if (dailyRows.length > 0) {
+      const wsDaily = XLSX.utils.json_to_sheet(dailyRows);
+      wsDaily['!cols'] = autoSizeColumns(dailyRows);
+      wsDaily['!views'] = [{ rightToLeft: true }];
+      XLSX.utils.book_append_sheet(wb, wsDaily, 'گزارش روزانه');
+    }
   }
 
-  let sumPresent = 0;
-  let sumHours = 0;
-  let sumNight = 0;
-  let sumFriday = 0;
-  let sumCalcOt = 0;
-  let sumApprovedOt = 0;
+  if (includeSummary && workers.length > 0) {
+    let sumPresent = 0;
+    let sumHours = 0;
+    let sumNight = 0;
+    let sumFriday = 0;
+    let sumCalcOt = 0;
+    let sumApprovedOt = 0;
 
-  const summaryRows = workers.map((worker, index) => {
-    const summary = byWorker[worker.worker_id]?.summary || {};
-    const gps = aggregateWorkerDailyLocation(
-      worker.worker_id,
-      days,
-      dailyLocationStats,
-      locationStatsByWorker[String(worker.worker_id)]
-    );
-    const comp = gps?.compliance;
+    const summaryRows = workers.map((worker, index) => {
+      const summary = byWorker[worker.worker_id]?.summary || {};
+      const gps = aggregateWorkerDailyLocation(
+        worker.worker_id,
+        days,
+        dailyLocationStats,
+        locationStatsByWorker[String(worker.worker_id)]
+      );
+      const comp = gps?.compliance;
 
-    const presentDays = summary.total_present_days || 0;
-    const hours = summary.total_hours || 0;
-    const avgHours = presentDays > 0 ? hours / presentDays : 0;
-    const night = summary.total_night_hours || 0;
-    const friday = summary.total_friday_hours || 0;
-    const calcOt = summary.total_calculated_overtime || 0;
-    const approvedOt = summary.total_overtime_hours || 0;
+      const presentDays = summary.total_present_days || 0;
+      const hours = summary.total_hours || 0;
+      const avgHours = presentDays > 0 ? hours / presentDays : 0;
+      const night = summary.total_night_hours || 0;
+      const friday = summary.total_friday_hours || 0;
+      const calcOt = summary.total_calculated_overtime || 0;
+      const approvedOt = summary.total_overtime_hours || 0;
 
-    sumPresent += presentDays;
-    sumHours += hours;
-    sumNight += night;
-    sumFriday += friday;
-    sumCalcOt += calcOt;
-    sumApprovedOt += approvedOt;
+      sumPresent += presentDays;
+      sumHours += hours;
+      sumNight += night;
+      sumFriday += friday;
+      sumCalcOt += calcOt;
+      sumApprovedOt += approvedOt;
 
-    return {
-      ردیف: index + 1,
-      'نام پرسنل': worker.worker_name || '-',
-      'کد پرسنلی': worker.worker_code || '-',
-      'سمت سازمانی': worker.position_title || '-',
-      'حضور (روز)': presentDays,
-      'مجموع کارکرد': decimalHoursToHHMM(hours),
-      'میانگین حضور روزانه': avgHours > 0 ? decimalHoursToHHMM(avgHours) : '-',
-      'شب‌کاری': night > 0 ? decimalHoursToHHMM(night) : '-',
-      'جمعه‌کاری': friday > 0 ? decimalHoursToHHMM(friday) : '-',
-      'اضافه‌کار (سیستم)': calcOt > 0 ? decimalHoursToHHMM(calcOt) : '-',
-      'اضافه‌کار (تایید شده)': approvedOt > 0 ? decimalHoursToHHMM(approvedOt) : '-',
-      'پالیسی مکانی': comp ? comp.policy_name : '-',
-      'وضعیت انطباق مکانی': comp ? comp.status_label : '-',
-      'امتیاز مکانی': comp ? comp.score : '-',
-      'مسافت مکانی (کیلومتر)': gps ? gps.distance_kilometers : '-',
-      'محدوده مجاز (%)': comp ? `${gps.chart_data?.inside_project_percent ?? 0}%` : '-',
-      'خروج موجه (%)': comp ? `${gps.chart_data?.excused_percent ?? 0}%` : '-',
-      'خارج ناموجه (%)': comp ? `${gps.chart_data?.outside_project_percent ?? 0}%` : '-',
-      'خاموشی GPS (%)': comp ? `${gps.chart_data?.gps_off_percent ?? 0}%` : '-',
-      'خلاصه شواهد و هشدارها': formatComplianceNotes(comp),
-    };
-  });
+      return {
+        ردیف: index + 1,
+        'نام پرسنل': worker.worker_name || '-',
+        'کد پرسنلی': worker.worker_code || '-',
+        'سمت سازمانی': worker.position_title || '-',
+        'حضور (روز)': presentDays,
+        'مجموع کارکرد': decimalHoursToHHMM(hours),
+        'میانگین حضور روزانه': avgHours > 0 ? decimalHoursToHHMM(avgHours) : '-',
+        'شب‌کاری': night > 0 ? decimalHoursToHHMM(night) : '-',
+        'جمعه‌کاری': friday > 0 ? decimalHoursToHHMM(friday) : '-',
+        'اضافه‌کار (سیستم)': calcOt > 0 ? decimalHoursToHHMM(calcOt) : '-',
+        'اضافه‌کار (تایید شده)': approvedOt > 0 ? decimalHoursToHHMM(approvedOt) : '-',
+        'پالیسی مکانی': comp ? comp.policy_name : '-',
+        'وضعیت انطباق مکانی': comp ? comp.status_label : '-',
+        'امتیاز مکانی': comp ? comp.score : '-',
+        'مسافت مکانی (کیلومتر)': gps ? gps.distance_kilometers : '-',
+        'محدوده مجاز (%)': comp ? `${gps.chart_data?.inside_project_percent ?? 0}%` : '-',
+        'خروج موجه (%)': comp ? `${gps.chart_data?.excused_percent ?? 0}%` : '-',
+        'خارج ناموجه (%)': comp ? `${gps.chart_data?.outside_project_percent ?? 0}%` : '-',
+        'خاموشی GPS (%)': comp ? `${gps.chart_data?.gps_off_percent ?? 0}%` : '-',
+        'خلاصه شواهد و هشدارها': formatComplianceNotes(comp),
+      };
+    });
 
-  summaryRows.push({
-    ردیف: 'جمع کل',
-    'نام پرسنل': `پروژه: ${projectName}`,
-    'کد پرسنلی': `${workers.length} نفر`,
-    'سمت سازمانی': '-',
-    'حضور (روز)': sumPresent,
-    'مجموع کارکرد': decimalHoursToHHMM(sumHours),
-    'میانگین حضور روزانه': sumPresent > 0 ? decimalHoursToHHMM(sumHours / sumPresent) : '-',
-    'شب‌کاری': decimalHoursToHHMM(sumNight),
-    'جمعه‌کاری': decimalHoursToHHMM(sumFriday),
-    'اضافه‌کار (سیستم)': decimalHoursToHHMM(sumCalcOt),
-    'اضافه‌کار (تایید شده)': decimalHoursToHHMM(sumApprovedOt),
-    'پالیسی مکانی': '-',
-    'وضعیت انطباق مکانی': '-',
-    'امتیاز مکانی': '-',
-    'مسافت مکانی (کیلومتر)': '-',
-    'محدوده مجاز (%)': '-',
-    'خروج موجه (%)': '-',
-    'خارج ناموجه (%)': '-',
-    'خاموشی GPS (%)': '-',
-    'خلاصه شواهد و هشدارها': '-',
-  });
+    summaryRows.push({
+      ردیف: 'جمع کل',
+      'نام پرسنل': `پروژه: ${projectName}`,
+      'کد پرسنلی': `${workers.length} نفر`,
+      'سمت سازمانی': '-',
+      'حضور (روز)': sumPresent,
+      'مجموع کارکرد': decimalHoursToHHMM(sumHours),
+      'میانگین حضور روزانه': sumPresent > 0 ? decimalHoursToHHMM(sumHours / sumPresent) : '-',
+      'شب‌کاری': decimalHoursToHHMM(sumNight),
+      'جمعه‌کاری': decimalHoursToHHMM(sumFriday),
+      'اضافه‌کار (سیستم)': decimalHoursToHHMM(sumCalcOt),
+      'اضافه‌کار (تایید شده)': decimalHoursToHHMM(sumApprovedOt),
+      'پالیسی مکانی': '-',
+      'وضعیت انطباق مکانی': '-',
+      'امتیاز مکانی': '-',
+      'مسافت مکانی (کیلومتر)': '-',
+      'محدوده مجاز (%)': '-',
+      'خروج موجه (%)': '-',
+      'خارج ناموجه (%)': '-',
+      'خاموشی GPS (%)': '-',
+      'خلاصه شواهد و هشدارها': '-',
+    });
 
-  const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
-  wsSummary['!cols'] = autoSizeColumns(summaryRows);
-  wsSummary['!views'] = [{ rightToLeft: true }];
-  XLSX.utils.book_append_sheet(wb, wsSummary, 'خلاصه پرسنل');
+    const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+    wsSummary['!cols'] = autoSizeColumns(summaryRows);
+    wsSummary['!views'] = [{ rightToLeft: true }];
+    XLSX.utils.book_append_sheet(wb, wsSummary, 'خلاصه پرسنل');
+  }
 
-  XLSX.writeFile(wb, `گزارش-حضور-${startDate}-تا-${endDate}.xlsx`);
+  if (!wb.SheetNames.length) return;
+
+  const filePrefix =
+    exportMode === 'daily'
+      ? 'گزارش-روزانه'
+      : exportMode === 'summary'
+      ? 'گزارش-خلاصه'
+      : 'گزارش-کامل-حضور';
+
+  XLSX.writeFile(wb, `${filePrefix}-${startDate}-تا-${endDate}.xlsx`);
 };

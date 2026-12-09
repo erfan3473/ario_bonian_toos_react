@@ -1,4 +1,3 @@
-// src/screens/admin/AdminTimesheetScreen.jsx
 import React, { useEffect, useState, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
@@ -7,6 +6,7 @@ import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
   CalendarDaysIcon,
+  ChevronDownIcon,
   ChevronLeftIcon,
   ClipboardDocumentCheckIcon,
   ClockIcon,
@@ -61,7 +61,6 @@ const writeSavedState = (stateObj) => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(stateObj));
   } catch {
-    // نادیده گرفتن خطای حافظه مرورگر
   }
 };
 
@@ -116,13 +115,18 @@ const AdminTimesheetScreen = () => {
   const [searchText, setSearchText] = useState(saved?.search || '');
   const [hasLoadedOnce, setHasLoadedOnce] = useState(Boolean(saved?.hasLoaded));
 
-  // وضعیت دریافت تکه‌ای (۵ روزه) آمار مکانی
   const [isBulkGpsRunning, setIsBulkGpsRunning] = useState(false);
   const [gpsProgress, setGpsProgress] = useState({ doneDays: 0, totalDays: 0 });
   const [loadingGpsKey, setLoadingGpsKey] = useState(null);
   const cancelGpsRef = useRef(false);
 
+  const [printMode, setPrintMode] = useState('both');
+  const [pendingPrint, setPendingPrint] = useState(false);
+  const [openMenu, setOpenMenu] = useState(null);
+
   const printRef = useRef(null);
+  const exportMenuRef = useRef(null);
+  const printMenuRef = useRef(null);
   const didInitRef = useRef(false);
 
   const selectedProjectName =
@@ -132,9 +136,16 @@ const AdminTimesheetScreen = () => {
   const jalaliStartTitle = formatJalaliNumeric(startDate, '-');
   const jalaliEndTitle = formatJalaliNumeric(endDate, '-');
 
+  const printDocPrefix =
+    printMode === 'daily'
+      ? 'تایم‌شیت-روزانه'
+      : printMode === 'summary'
+      ? 'تایم‌شیت-خلاصه'
+      : 'تایم‌شیت-کامل';
+
   const handlePrint = useReactToPrint({
     contentRef: printRef,
-    documentTitle: `تایم‌شیت-${jalaliStartTitle}-تا-${jalaliEndTitle}`,
+    documentTitle: `${printDocPrefix}-${jalaliStartTitle}-تا-${jalaliEndTitle}`,
     pageStyle: `
       @page { size: A4 landscape; margin: 5mm; }
       html, body {
@@ -199,13 +210,52 @@ const AdminTimesheetScreen = () => {
   });
 
   useEffect(() => {
+    if (!pendingPrint) return;
+    setPendingPrint(false);
+    handlePrint();
+  }, [pendingPrint, printMode, handlePrint]);
+
+  useEffect(() => {
+    if (!openMenu) return;
+
+    const handleClickOutside = (event) => {
+      if (
+        openMenu === 'excel' &&
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(event.target)
+      ) {
+        setOpenMenu(null);
+      }
+      if (
+        openMenu === 'print' &&
+        printMenuRef.current &&
+        !printMenuRef.current.contains(event.target)
+      ) {
+        setOpenMenu(null);
+      }
+    };
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setOpenMenu(null);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenu]);
+
+  useEffect(() => {
     dispatch(fetchProjects());
     return () => {
       cancelGpsRef.current = true;
     };
   }, [dispatch]);
 
-  // بازیابی فیلترها و بارگذاری خودکار گزارش پس از رفرش صفحه
   useEffect(() => {
     if (didInitRef.current) return;
     didInitRef.current = true;
@@ -237,9 +287,8 @@ const AdminTimesheetScreen = () => {
         })
       );
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
-  // ذخیره مداوم فیلترها در localStorage تا با رفرش نپرند
   useEffect(() => {
     writeSavedState({
       startDate,
@@ -318,7 +367,6 @@ const AdminTimesheetScreen = () => {
     );
   };
 
-  // دریافت تکه‌ای آمار مکانی همه روزها (بسته‌های ۵ روزه برای حفظ پایداری سرور)
   const handleRunChunkedGps = async () => {
     if (!meta?.days?.length || !workers?.length) return;
 
@@ -354,7 +402,6 @@ const AdminTimesheetScreen = () => {
         }
       }
     } catch {
-      // خطا در state.dailyLocationError نمایش داده می‌شود
     } finally {
       setIsBulkGpsRunning(false);
     }
@@ -379,7 +426,6 @@ const AdminTimesheetScreen = () => {
         })
       ).unwrap();
     } catch {
-      // خطا در استیت ثبت می‌شود
     } finally {
       setLoadingGpsKey(null);
     }
@@ -397,13 +443,13 @@ const AdminTimesheetScreen = () => {
         })
       ).unwrap();
     } catch {
-      // خطا در استیت ثبت می‌شود
     } finally {
       setLoadingGpsKey(null);
     }
   };
 
-  const handleExportExcel = () => {
+  const handleExportExcel = (exportMode = 'both') => {
+    setOpenMenu(null);
     exportTimesheetToExcel({
       meta,
       workers,
@@ -414,7 +460,14 @@ const AdminTimesheetScreen = () => {
       startDate: jalaliStartTitle,
       endDate: jalaliEndTitle,
       projectName: selectedProjectName,
+      exportMode,
     });
+  };
+
+  const handleTriggerPrint = (selectedPrintMode = 'both') => {
+    setOpenMenu(null);
+    setPrintMode(selectedPrintMode);
+    setPendingPrint(true);
   };
 
   const daysCount =
@@ -437,6 +490,16 @@ const AdminTimesheetScreen = () => {
       : 'bg-slate-50 text-slate-900 border-slate-900/20 placeholder-slate-400 focus:border-sky-600'
   }`;
 
+  const dropdownPanelClass = `absolute end-0 mt-1.5 w-52 rounded-[2px] border shadow-lg z-40 py-1 ${
+    isDark
+      ? 'bg-tactical-surface2 border-slate-400/30 text-slate-100'
+      : 'bg-white border-slate-900/20 text-slate-900'
+  }`;
+
+  const dropdownItemClass = `w-full px-3 py-2 text-right text-xs font-semibold flex items-center justify-between gap-2 transition-colors tracking-normal ${
+    isDark ? 'hover:bg-tactical-hover text-slate-200' : 'hover:bg-slate-100 text-slate-800'
+  }`;
+
   return (
     <div
       className={`relative min-h-screen transition-colors duration-200 ${
@@ -452,7 +515,6 @@ const AdminTimesheetScreen = () => {
         />
       )}
 
-      {/* نوار مسیر و وضعیت */}
       <div
         className={`relative z-10 border-b ${borderHairline} ${
           isDark ? 'bg-tactical-surface1/95' : 'bg-white/95'
@@ -483,9 +545,6 @@ const AdminTimesheetScreen = () => {
       </div>
 
       <div className="relative z-10 max-w-[1440px] mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-4">
-        {/* ═══════════════════════════════════════════════════════════ */}
-        {/* کنسول تنظیم بازه، تقویم و فیلترها */}
-        {/* ═══════════════════════════════════════════════════════════ */}
         <section className="no-print" aria-label="تنظیمات و فیلترهای گزارش حضور">
           <div className={`relative border rounded-[2px] ${surfacePanel} ${borderHairline}`}>
             <CornerBrackets accent="cyan" isDark={isDark} />
@@ -677,7 +736,6 @@ const AdminTimesheetScreen = () => {
           </div>
         </section>
 
-        {/* نمایش خطا */}
         {(error || dailyLocationError) && (
           <div
             className={`p-3.5 rounded-[2px] border text-xs font-semibold flex items-center gap-2 tracking-normal no-print ${
@@ -691,7 +749,6 @@ const AdminTimesheetScreen = () => {
           </div>
         )}
 
-        {/* وضعیت بارگذاری */}
         {loading && (
           <div className={`border rounded-[2px] overflow-hidden no-print ${surfacePanel} ${borderHairline}`}>
             <div className={`h-0.5 w-full ${isDark ? 'bg-sky-400/20' : 'bg-sky-600/20'} overflow-hidden`}>
@@ -710,7 +767,6 @@ const AdminTimesheetScreen = () => {
           </div>
         )}
 
-        {/* نوار ابزار گزارش: محاسبه مکانی تکه‌ای (۵ روزه) + اکسل + چاپ فشرده A4 */}
         {!loading && meta && (
           <div
             className={`p-3 rounded-[2px] border space-y-2.5 no-print ${surfacePanel} ${borderHairline}`}
@@ -757,31 +813,101 @@ const AdminTimesheetScreen = () => {
               </div>
 
               <div className="flex items-center gap-2 justify-end">
-                <button
-                  type="button"
-                  onClick={handleExportExcel}
-                  className={`flex-1 md:flex-none h-9 px-3.5 rounded-[2px] border text-xs font-semibold inline-flex items-center justify-center gap-1.5 tracking-normal transition-colors ${
-                    isDark
-                      ? 'bg-sky-400/15 border-sky-400/50 text-sky-300 hover:bg-sky-400/25'
-                      : 'bg-emerald-600 border-emerald-700 text-white hover:bg-emerald-700'
-                  }`}
-                >
-                  <ArrowDownTrayIcon className="w-4 h-4 shrink-0" />
-                  <span>خروجی اکسل</span>
-                </button>
+                <div ref={exportMenuRef} className="relative flex-1 md:flex-none">
+                  <button
+                    type="button"
+                    onClick={() => setOpenMenu((prev) => (prev === 'excel' ? null : 'excel'))}
+                    className={`w-full h-9 px-3.5 rounded-[2px] border text-xs font-semibold inline-flex items-center justify-center gap-1.5 tracking-normal transition-colors ${
+                      isDark
+                        ? 'bg-sky-400/15 border-sky-400/50 text-sky-300 hover:bg-sky-400/25'
+                        : 'bg-emerald-600 border-emerald-700 text-white hover:bg-emerald-700'
+                    }`}
+                  >
+                    <ArrowDownTrayIcon className="w-4 h-4 shrink-0" />
+                    <span>خروجی اکسل</span>
+                    <ChevronDownIcon className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => handlePrint()}
-                  className={`flex-1 md:flex-none h-9 px-4 rounded-[2px] border text-xs font-semibold inline-flex items-center justify-center gap-1.5 tracking-normal transition-colors ${
-                    isDark
-                      ? 'bg-tactical-surface2 border-slate-400/25 text-slate-100 hover:border-sky-400/50 hover:bg-tactical-hover'
-                      : 'bg-slate-800 border-slate-900 text-white hover:bg-slate-900'
-                  }`}
-                >
-                  <PrinterIcon className="w-4 h-4 shrink-0" />
-                  <span>چاپ فشرده (A4)</span>
-                </button>
+                  {openMenu === 'excel' && (
+                    <div className={dropdownPanelClass}>
+                      <button
+                        type="button"
+                        onClick={() => handleExportExcel('daily')}
+                        className={dropdownItemClass}
+                      >
+                        <span>اکسل روزانه</span>
+                        <span className={`text-[10px] ${textSecondary}`}>فقط شیت روزانه</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleExportExcel('summary')}
+                        className={dropdownItemClass}
+                      >
+                        <span>اکسل خلاصه</span>
+                        <span className={`text-[10px] ${textSecondary}`}>فقط شیت خلاصه</span>
+                      </button>
+                      <div className={`my-1 border-t ${borderHairline}`} />
+                      <button
+                        type="button"
+                        onClick={() => handleExportExcel('both')}
+                        className={dropdownItemClass}
+                      >
+                        <span>اکسل کامل (هردو)</span>
+                        <span className={`text-[10px] ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
+                          روزانه + خلاصه
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div ref={printMenuRef} className="relative flex-1 md:flex-none">
+                  <button
+                    type="button"
+                    onClick={() => setOpenMenu((prev) => (prev === 'print' ? null : 'print'))}
+                    className={`w-full h-9 px-4 rounded-[2px] border text-xs font-semibold inline-flex items-center justify-center gap-1.5 tracking-normal transition-colors ${
+                      isDark
+                        ? 'bg-tactical-surface2 border-slate-400/25 text-slate-100 hover:border-sky-400/50 hover:bg-tactical-hover'
+                        : 'bg-slate-800 border-slate-900 text-white hover:bg-slate-900'
+                    }`}
+                  >
+                    <PrinterIcon className="w-4 h-4 shrink-0" />
+                    <span>چاپ / PDF (A4)</span>
+                    <ChevronDownIcon className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                  </button>
+
+                  {openMenu === 'print' && (
+                    <div className={dropdownPanelClass}>
+                      <button
+                        type="button"
+                        onClick={() => handleTriggerPrint('daily')}
+                        className={dropdownItemClass}
+                      >
+                        <span>چاپ / PDF روزانه</span>
+                        <span className={`text-[10px] ${textSecondary}`}>فقط جدول روزانه</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTriggerPrint('summary')}
+                        className={dropdownItemClass}
+                      >
+                        <span>چاپ / PDF خلاصه</span>
+                        <span className={`text-[10px] ${textSecondary}`}>فقط جدول خلاصه</span>
+                      </button>
+                      <div className={`my-1 border-t ${borderHairline}`} />
+                      <button
+                        type="button"
+                        onClick={() => handleTriggerPrint('both')}
+                        className={dropdownItemClass}
+                      >
+                        <span>چاپ / PDF کامل (هردو)</span>
+                        <span className={`text-[10px] ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
+                          روزانه + خلاصه
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -800,16 +926,19 @@ const AdminTimesheetScreen = () => {
           </div>
         )}
 
-        {/* محتوای یکپارچه: جدول روزانه در بالا + خلاصه کارنامه همیشه در پایین */}
         {!loading && meta && (
           <div ref={printRef} dir="rtl" lang="fa" className="pb-10 print:pb-0">
-            {/* سربرگ رسمی فشرده و تماماً شمسی صرفاً در حالت چاپ */}
             <div className="hidden print:flex items-center justify-between gap-3 mb-1.5 pb-1 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <img src={logo} alt="آریو بنیان توس" className="h-7 w-auto object-contain" />
                 <div className="leading-tight">
                   <h2 className="text-[11px] font-bold text-slate-900">
-                    شرکت آریو بنیان توس — گزارش رسمی حضور و غیاب پرسنل
+                    شرکت آریو بنیان توس —{' '}
+                    {printMode === 'daily'
+                      ? 'گزارش روزانه حضور و غیاب پرسنل'
+                      : printMode === 'summary'
+                      ? 'خلاصه کارنامه حضور و غیاب پرسنل'
+                      : 'گزارش رسمی حضور و غیاب پرسنل'}
                   </h2>
                   <p className="text-[8.5px] text-slate-700">
                     پروژه: {selectedProjectName} | پرسنل: {toPersianDigits(workers.length)} نفر | شب‌کاری: {toPersianDigits(nightStart)} تا {toPersianDigits(nightEnd)}
@@ -826,25 +955,26 @@ const AdminTimesheetScreen = () => {
               </div>
             </div>
 
-            {/* جدول اصلی (بر اساس روز) */}
-            <TimesheetByDay
-              meta={meta}
-              byDay={byDay}
-              onFetchDayGps={handleFetchDayGps}
-              onFetchSingleWorkerDayGps={handleFetchSingleWorkerDayGps}
-              loadingGpsKey={loadingGpsKey}
-              isBulkGpsRunning={isBulkGpsRunning}
-            />
+            <div className={printMode === 'summary' ? 'print:hidden' : ''}>
+              <TimesheetByDay
+                meta={meta}
+                byDay={byDay}
+                onFetchDayGps={handleFetchDayGps}
+                onFetchSingleWorkerDayGps={handleFetchSingleWorkerDayGps}
+                loadingGpsKey={loadingGpsKey}
+                isBulkGpsRunning={isBulkGpsRunning}
+              />
+            </div>
 
-            {/* جدول خلاصه (همیشه پایین جدول روزانه) */}
-            <TimesheetSummary
-              meta={meta}
-              workers={workers}
-              byWorker={byWorker}
-              loading={loading}
-            />
+            <div className={printMode === 'daily' ? 'print:hidden' : ''}>
+              <TimesheetSummary
+                meta={meta}
+                workers={workers}
+                byWorker={byWorker}
+                loading={loading}
+              />
+            </div>
 
-            {/* کادر امضا فشرده صرفاً در حالت چاپ */}
             <div className="hidden print:grid grid-cols-4 gap-4 mt-3 pt-2 border-t border-slate-400 text-center text-[8.5px] text-slate-800 print-row-avoid-break">
               <div className="space-y-4">
                 <div className="font-bold">تنظیم‌کننده گزارش</div>
@@ -874,7 +1004,6 @@ const AdminTimesheetScreen = () => {
           </div>
         )}
 
-        {/* وضعیت اولیه قبل از جستجو */}
         {!loading && !meta && (
           <div
             className={`relative text-center py-12 px-4 border border-dashed rounded-[2px] transition-colors ${surfacePanel} ${borderHairline}`}
