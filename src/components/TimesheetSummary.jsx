@@ -131,38 +131,100 @@ const GpsMiniDonut = ({ stats, isDark }) => {
   const excused = stats.chart_data?.excused_percent ?? 0;
   const outside = stats.chart_data?.outside_project_percent ?? 0;
   const off = stats.chart_data?.gps_off_percent ?? 0;
-
-  const stop1 = inside;
-  const stop2 = Math.min(100, stop1 + excused);
-  const stop3 = Math.min(100, stop2 + outside);
   const effectiveOk = Math.min(100, Math.round(inside + excused));
+
+  const radius = 13.5;
+  const circumference = 2 * Math.PI * radius;
+  const rawTotal = inside + excused + outside + off;
+  const scale = rawTotal > 100 ? 100 / rawTotal : 1;
+
+  const segInside = ((inside * scale) / 100) * circumference;
+  const segExcused = ((excused * scale) / 100) * circumference;
+  const segOutside = ((outside * scale) / 100) * circumference;
+  const segOff = ((off * scale) / 100) * circumference;
 
   return (
     <div
-      className="relative w-10 h-10 rounded-full mx-auto shrink-0 print:w-3.5 print:h-3.5"
+      className="inline-flex items-center justify-center mx-auto shrink-0"
       title={`محدوده مجاز: ${inside}% | خروج موجه: ${excused}% | خارج ناموجه: ${outside}% | خاموشی GPS: ${off}%`}
-      style={{
-        background: `conic-gradient(
-          #10b981 0% ${stop1}%,
-          #38bdf8 ${stop1}% ${stop2}%,
-          #f59e0b ${stop2}% ${stop3}%,
-          #ef4444 ${stop3}% 100%
-        )`,
-      }}
     >
-      <div
-        className={`absolute inset-[4px] rounded-full flex items-center justify-center print:hidden ${
-          isDark ? 'bg-tactical-surface1' : 'bg-white'
-        }`}
+      <svg
+        viewBox="0 0 36 36"
+        className="w-10 h-10 print:w-7 print:h-7 overflow-visible"
+        role="img"
+        aria-label={`${toPersianDigits(effectiveOk)} درصد`}
       >
-        <span
-          className={`text-[9px] font-bold tabular-nums leading-none ${
-            isDark ? 'text-slate-100' : 'text-slate-900'
+        <g transform="rotate(-90 18 18)">
+          <circle
+            cx="18"
+            cy="18"
+            r={radius}
+            fill="none"
+            className={isDark ? 'stroke-slate-700 print:stroke-slate-200' : 'stroke-slate-200'}
+            strokeWidth="4.2"
+          />
+          {segInside > 0 && (
+            <circle
+              cx="18"
+              cy="18"
+              r={radius}
+              fill="none"
+              stroke="#10b981"
+              strokeWidth="4.2"
+              strokeDasharray={`${segInside} ${circumference}`}
+              strokeDashoffset={0}
+            />
+          )}
+          {segExcused > 0 && (
+            <circle
+              cx="18"
+              cy="18"
+              r={radius}
+              fill="none"
+              stroke="#38bdf8"
+              strokeWidth="4.2"
+              strokeDasharray={`${segExcused} ${circumference}`}
+              strokeDashoffset={-segInside}
+            />
+          )}
+          {segOutside > 0 && (
+            <circle
+              cx="18"
+              cy="18"
+              r={radius}
+              fill="none"
+              stroke="#f59e0b"
+              strokeWidth="4.2"
+              strokeDasharray={`${segOutside} ${circumference}`}
+              strokeDashoffset={-(segInside + segExcused)}
+            />
+          )}
+          {segOff > 0 && (
+            <circle
+              cx="18"
+              cy="18"
+              r={radius}
+              fill="none"
+              stroke="#ef4444"
+              strokeWidth="4.2"
+              strokeDasharray={`${segOff} ${circumference}`}
+              strokeDashoffset={-(segInside + segExcused + segOutside)}
+            />
+          )}
+        </g>
+        <text
+          x="18"
+          y="18.5"
+          direction="ltr"
+          textAnchor="middle"
+          dominantBaseline="central"
+          className={`text-[9px] font-bold tabular-nums ${
+            isDark ? 'fill-slate-100 print:fill-slate-900' : 'fill-slate-900'
           }`}
         >
           {toPersianDigits(effectiveOk)}٪
-        </span>
-      </div>
+        </text>
+      </svg>
     </div>
   );
 };

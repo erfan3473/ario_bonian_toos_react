@@ -15,6 +15,7 @@ import {
   PrinterIcon,
   SignalIcon,
   StopCircleIcon,
+  UsersIcon,
 } from '@heroicons/react/24/outline';
 import {
   fetchTimesheetByRange,
@@ -25,6 +26,7 @@ import { fetchProjects } from '../../features/projects/projectSlice';
 
 import JalaliDatePicker from '../../components/JalaliDatePicker';
 import TimesheetByDay from '../../components/TimesheetByDay';
+import TimesheetByWorker from '../../components/TimesheetByWorker';
 import TimesheetSummary from '../../components/TimesheetSummary';
 import PersianCalendarFrame from '../../components/PersianCalendarFrame';
 import { formatJalaliDateLong } from '../../utils/dateUtils';
@@ -114,14 +116,15 @@ const AdminTimesheetScreen = () => {
   const [projectId, setProjectId] = useState(saved?.projectId || '');
   const [searchText, setSearchText] = useState(saved?.search || '');
   const [hasLoadedOnce, setHasLoadedOnce] = useState(Boolean(saved?.hasLoaded));
+  const [activeTab, setActiveTab] = useState(saved?.activeTab || 'daily');
 
   const [isBulkGpsRunning, setIsBulkGpsRunning] = useState(false);
   const [gpsProgress, setGpsProgress] = useState({ doneDays: 0, totalDays: 0 });
   const [loadingGpsKey, setLoadingGpsKey] = useState(null);
   const cancelGpsRef = useRef(false);
 
-  const [printMode, setPrintMode] = useState('both');
-  const [pendingPrint, setPendingPrint] = useState(false);
+  const [printMode, setPrintMode] = useState('all');
+  const [isPrintMounting, setIsPrintMounting] = useState(false);
   const [openMenu, setOpenMenu] = useState(null);
 
   const printRef = useRef(null);
@@ -139,6 +142,8 @@ const AdminTimesheetScreen = () => {
   const printDocPrefix =
     printMode === 'daily'
       ? 'تایم‌شیت-روزانه'
+      : printMode === 'worker'
+      ? 'تایم‌شیت-پرسنلی'
       : printMode === 'summary'
       ? 'تایم‌شیت-خلاصه'
       : 'تایم‌شیت-کامل';
@@ -146,6 +151,7 @@ const AdminTimesheetScreen = () => {
   const handlePrint = useReactToPrint({
     contentRef: printRef,
     documentTitle: `${printDocPrefix}-${jalaliStartTitle}-تا-${jalaliEndTitle}`,
+    onAfterPrint: () => setIsPrintMounting(false),
     pageStyle: `
       @page { size: A4 landscape; margin: 5mm; }
       html, body {
@@ -165,6 +171,7 @@ const AdminTimesheetScreen = () => {
       @media print {
         .no-print { display: none !important; }
         .print-row-avoid-break { break-inside: avoid; page-break-inside: avoid; }
+        .print-worker-card { break-inside: avoid; page-break-inside: avoid; margin-bottom: 6mm; }
 
         table.print-compact-table {
           width: 100% !important;
@@ -210,10 +217,12 @@ const AdminTimesheetScreen = () => {
   });
 
   useEffect(() => {
-    if (!pendingPrint) return;
-    setPendingPrint(false);
-    handlePrint();
-  }, [pendingPrint, printMode, handlePrint]);
+    if (!isPrintMounting) return;
+    const frameId = requestAnimationFrame(() => {
+      handlePrint();
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [isPrintMounting, printMode, handlePrint]);
 
   useEffect(() => {
     if (!openMenu) return;
@@ -298,8 +307,9 @@ const AdminTimesheetScreen = () => {
       projectId,
       search: searchText,
       hasLoaded: hasLoadedOnce,
+      activeTab,
     });
-  }, [startDate, endDate, nightStart, nightEnd, projectId, searchText, hasLoadedOnce]);
+  }, [startDate, endDate, nightStart, nightEnd, projectId, searchText, hasLoadedOnce, activeTab]);
 
   const handleStartDateChange = (e) => {
     const gDate = e.target.value;
@@ -448,7 +458,7 @@ const AdminTimesheetScreen = () => {
     }
   };
 
-  const handleExportExcel = (exportMode = 'both') => {
+  const handleExportExcel = (exportMode = 'all') => {
     setOpenMenu(null);
     exportTimesheetToExcel({
       meta,
@@ -464,10 +474,10 @@ const AdminTimesheetScreen = () => {
     });
   };
 
-  const handleTriggerPrint = (selectedPrintMode = 'both') => {
+  const handleTriggerPrint = (selectedPrintMode = 'all') => {
     setOpenMenu(null);
     setPrintMode(selectedPrintMode);
-    setPendingPrint(true);
+    setIsPrintMounting(true);
   };
 
   const daysCount =
@@ -477,6 +487,18 @@ const AdminTimesheetScreen = () => {
     gpsProgress.totalDays > 0
       ? Math.round((gpsProgress.doneDays / gpsProgress.totalDays) * 100)
       : 0;
+
+  const showDailySection = isPrintMounting
+    ? printMode === 'daily' || printMode === 'all'
+    : activeTab === 'daily';
+
+  const showWorkerSection = isPrintMounting
+    ? printMode === 'worker' || printMode === 'all'
+    : activeTab === 'worker';
+
+  const showSummarySection = isPrintMounting
+    ? printMode === 'summary' || printMode === 'all'
+    : true;
 
   const borderHairline = isDark ? 'border-slate-400/15' : 'border-slate-900/15';
   const surfacePanel = isDark ? 'bg-tactical-surface1' : 'bg-tactical-lightSurface';
@@ -490,7 +512,7 @@ const AdminTimesheetScreen = () => {
       : 'bg-slate-50 text-slate-900 border-slate-900/20 placeholder-slate-400 focus:border-sky-600'
   }`;
 
-  const dropdownPanelClass = `absolute end-0 mt-1.5 w-52 rounded-[2px] border shadow-lg z-40 py-1 ${
+  const dropdownPanelClass = `absolute end-0 mt-1.5 w-56 rounded-[2px] border shadow-lg z-40 py-1 ${
     isDark
       ? 'bg-tactical-surface2 border-slate-400/30 text-slate-100'
       : 'bg-white border-slate-900/20 text-slate-900'
@@ -771,8 +793,50 @@ const AdminTimesheetScreen = () => {
           <div
             className={`p-3 rounded-[2px] border space-y-2.5 no-print ${surfacePanel} ${borderHairline}`}
           >
-            <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className={`inline-flex rounded-[2px] p-0.5 border ${
+                    isDark
+                      ? 'bg-tactical-canvas border-slate-400/25'
+                      : 'bg-slate-100 border-slate-900/15'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('daily')}
+                    className={`h-8 px-3 rounded-[2px] text-xs font-bold inline-flex items-center gap-1.5 transition-colors tracking-normal ${
+                      activeTab === 'daily'
+                        ? isDark
+                          ? 'bg-sky-400 text-slate-950'
+                          : 'bg-sky-600 text-white'
+                        : isDark
+                        ? 'text-slate-300 hover:text-white'
+                        : 'text-slate-700 hover:text-slate-950'
+                    }`}
+                  >
+                    <CalendarDaysIcon className="w-3.5 h-3.5" />
+                    <span>نمای روزانه</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('worker')}
+                    className={`h-8 px-3 rounded-[2px] text-xs font-bold inline-flex items-center gap-1.5 transition-colors tracking-normal ${
+                      activeTab === 'worker'
+                        ? isDark
+                          ? 'bg-sky-400 text-slate-950'
+                          : 'bg-sky-600 text-white'
+                        : isDark
+                        ? 'text-slate-300 hover:text-white'
+                        : 'text-slate-700 hover:text-slate-950'
+                    }`}
+                  >
+                    <UsersIcon className="w-3.5 h-3.5" />
+                    <span>بر اساس کارگر ({toPersianDigits(workers.length)})</span>
+                  </button>
+                </div>
+
                 {!isBulkGpsRunning ? (
                   <button
                     type="button"
@@ -836,7 +900,15 @@ const AdminTimesheetScreen = () => {
                         className={dropdownItemClass}
                       >
                         <span>اکسل روزانه</span>
-                        <span className={`text-[10px] ${textSecondary}`}>فقط شیت روزانه</span>
+                        <span className={`text-[10px] ${textSecondary}`}>فقط روزانه</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleExportExcel('worker')}
+                        className={dropdownItemClass}
+                      >
+                        <span>اکسل بر اساس کارگر</span>
+                        <span className={`text-[10px] ${textSecondary}`}>فقط پرسنلی</span>
                       </button>
                       <button
                         type="button"
@@ -844,17 +916,17 @@ const AdminTimesheetScreen = () => {
                         className={dropdownItemClass}
                       >
                         <span>اکسل خلاصه</span>
-                        <span className={`text-[10px] ${textSecondary}`}>فقط شیت خلاصه</span>
+                        <span className={`text-[10px] ${textSecondary}`}>فقط خلاصه</span>
                       </button>
                       <div className={`my-1 border-t ${borderHairline}`} />
                       <button
                         type="button"
-                        onClick={() => handleExportExcel('both')}
+                        onClick={() => handleExportExcel('all')}
                         className={dropdownItemClass}
                       >
-                        <span>اکسل کامل (هردو)</span>
+                        <span>اکسل کامل (همه)</span>
                         <span className={`text-[10px] ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
-                          روزانه + خلاصه
+                          هر ۳ شیت
                         </span>
                       </button>
                     </div>
@@ -884,7 +956,15 @@ const AdminTimesheetScreen = () => {
                         className={dropdownItemClass}
                       >
                         <span>چاپ / PDF روزانه</span>
-                        <span className={`text-[10px] ${textSecondary}`}>فقط جدول روزانه</span>
+                        <span className={`text-[10px] ${textSecondary}`}>فقط روزانه</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTriggerPrint('worker')}
+                        className={dropdownItemClass}
+                      >
+                        <span>چاپ / PDF بر اساس کارگر</span>
+                        <span className={`text-[10px] ${textSecondary}`}>فقط پرسنلی</span>
                       </button>
                       <button
                         type="button"
@@ -892,17 +972,17 @@ const AdminTimesheetScreen = () => {
                         className={dropdownItemClass}
                       >
                         <span>چاپ / PDF خلاصه</span>
-                        <span className={`text-[10px] ${textSecondary}`}>فقط جدول خلاصه</span>
+                        <span className={`text-[10px] ${textSecondary}`}>فقط خلاصه</span>
                       </button>
                       <div className={`my-1 border-t ${borderHairline}`} />
                       <button
                         type="button"
-                        onClick={() => handleTriggerPrint('both')}
+                        onClick={() => handleTriggerPrint('all')}
                         className={dropdownItemClass}
                       >
-                        <span>چاپ / PDF کامل (هردو)</span>
+                        <span>چاپ / PDF کامل (همه)</span>
                         <span className={`text-[10px] ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
-                          روزانه + خلاصه
+                          هر ۳ جدول
                         </span>
                       </button>
                     </div>
@@ -936,6 +1016,8 @@ const AdminTimesheetScreen = () => {
                     شرکت آریو بنیان توس —{' '}
                     {printMode === 'daily'
                       ? 'گزارش روزانه حضور و غیاب پرسنل'
+                      : printMode === 'worker'
+                      ? 'کارنامه تفکیکی حضور و غیاب پرسنل'
                       : printMode === 'summary'
                       ? 'خلاصه کارنامه حضور و غیاب پرسنل'
                       : 'گزارش رسمی حضور و غیاب پرسنل'}
@@ -955,25 +1037,39 @@ const AdminTimesheetScreen = () => {
               </div>
             </div>
 
-            <div className={printMode === 'summary' ? 'print:hidden' : ''}>
-              <TimesheetByDay
-                meta={meta}
-                byDay={byDay}
-                onFetchDayGps={handleFetchDayGps}
-                onFetchSingleWorkerDayGps={handleFetchSingleWorkerDayGps}
-                loadingGpsKey={loadingGpsKey}
-                isBulkGpsRunning={isBulkGpsRunning}
-              />
-            </div>
+            {showDailySection && (
+              <div>
+                <TimesheetByDay
+                  meta={meta}
+                  byDay={byDay}
+                  onFetchDayGps={handleFetchDayGps}
+                  onFetchSingleWorkerDayGps={handleFetchSingleWorkerDayGps}
+                  loadingGpsKey={loadingGpsKey}
+                  isBulkGpsRunning={isBulkGpsRunning}
+                />
+              </div>
+            )}
 
-            <div className={printMode === 'daily' ? 'print:hidden' : ''}>
-              <TimesheetSummary
-                meta={meta}
-                workers={workers}
-                byWorker={byWorker}
-                loading={loading}
-              />
-            </div>
+            {showWorkerSection && (
+              <div>
+                <TimesheetByWorker
+                  meta={meta}
+                  workers={workers}
+                  byWorker={byWorker}
+                />
+              </div>
+            )}
+
+            {showSummarySection && (
+              <div>
+                <TimesheetSummary
+                  meta={meta}
+                  workers={workers}
+                  byWorker={byWorker}
+                  loading={loading}
+                />
+              </div>
+            )}
 
             <div className="hidden print:grid grid-cols-4 gap-4 mt-3 pt-2 border-t border-slate-400 text-center text-[8.5px] text-slate-800 print-row-avoid-break">
               <div className="space-y-4">
@@ -1014,7 +1110,7 @@ const AdminTimesheetScreen = () => {
               بازه زمانی و فیلترهای مورد نظر را انتخاب کرده و روی «نمایش گزارش حضور» کلیک نمایید.
             </p>
             <p className={`text-xs mt-1 tracking-normal ${textSecondary}`}>
-              جدول تفکیکی روزانه همراه با ستون‌های پایش مکانی و کارنامه خلاصه پرسنل در یک صفحه واحد نمایش داده می‌شوند.
+              جدول تفکیکی روزانه، نمای پرسنلی و کارنامه خلاصه پرسنل همراه با خروجی اکسل و PDF در دسترس هستند.
             </p>
           </div>
         )}

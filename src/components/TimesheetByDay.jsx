@@ -78,6 +78,18 @@ const getStatusInfo = (status, isDark) => {
         ? 'text-emerald-300 bg-emerald-500/15 border-emerald-500/40 print:text-slate-900 print:bg-emerald-50'
         : 'text-emerald-800 bg-emerald-50 border-emerald-600/35',
     },
+    SUPERVISOR_APPROVED: {
+      label: 'تایید سرپرست',
+      color: isDark
+        ? 'text-indigo-300 bg-indigo-500/15 border-indigo-400/40 print:text-indigo-900 print:bg-indigo-50'
+        : 'text-indigo-800 bg-indigo-50 border-indigo-600/35',
+    },
+    APPROVED_PENDING_SIGN: {
+      label: 'در انتظار امضا',
+      color: isDark
+        ? 'text-teal-300 bg-teal-500/15 border-teal-400/40 print:text-teal-900 print:bg-teal-50'
+        : 'text-teal-800 bg-teal-50 border-teal-600/35',
+    },
     PENDING: {
       label: 'در انتظار',
       color: isDark
@@ -136,6 +148,43 @@ const StatusBadge = ({ status }) => {
     >
       {label}
     </span>
+  );
+};
+
+const LeaveInlineDetails = ({ leaveRequests = [], leaveStatus, isDark }) => {
+  if (!leaveRequests || leaveRequests.length === 0) return null;
+  const primary = leaveRequests[0];
+  const st = primary.status || leaveStatus;
+  const approvalShort =
+    st === 'APPROVED'
+      ? 'تایید قطعی'
+      : st === 'APPROVED_PENDING_SIGN'
+      ? 'در انتظار امضا'
+      : st === 'SUPERVISOR_APPROVED'
+      ? 'تایید سرپرست'
+      : st === 'PENDING'
+      ? 'در انتظار تایید'
+      : st === 'REJECTED'
+      ? 'رد شده'
+      : primary.status_label || '';
+
+  return (
+    <div
+      className={`mt-1 print:mt-0.5 px-1.5 py-0.5 print:px-1 print:py-0 rounded-[2px] border text-[9px] print:text-[6.5px] leading-tight text-right ${
+        isDark
+          ? 'bg-sky-400/10 border-sky-400/30 text-sky-200 print:bg-sky-50 print:border-sky-300 print:text-slate-900'
+          : 'bg-sky-50 border-sky-600/25 text-sky-900'
+      }`}
+    >
+      <div className="font-bold truncate">
+        {primary.leave_type_name || 'مرخصی'} ({primary.is_paid ? 'با حقوق' : 'بدون حقوق'})
+      </div>
+      {approvalShort && (
+        <div className={`text-[8.5px] print:text-[6px] ${isDark ? 'text-sky-300/90 print:text-slate-700' : 'text-sky-700'}`}>
+          {approvalShort}
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -250,38 +299,100 @@ const DailyGpsMiniDonut = ({ stats, isDark }) => {
   const excused = stats.chart_data?.excused_percent ?? 0;
   const outside = stats.chart_data?.outside_project_percent ?? 0;
   const off = stats.chart_data?.gps_off_percent ?? 0;
-
-  const stop1 = inside;
-  const stop2 = Math.min(100, stop1 + excused);
-  const stop3 = Math.min(100, stop2 + outside);
   const effectiveOk = Math.min(100, Math.round(inside + excused));
+
+  const radius = 13.5;
+  const circumference = 2 * Math.PI * radius;
+  const rawTotal = inside + excused + outside + off;
+  const scale = rawTotal > 100 ? 100 / rawTotal : 1;
+
+  const segInside = ((inside * scale) / 100) * circumference;
+  const segExcused = ((excused * scale) / 100) * circumference;
+  const segOutside = ((outside * scale) / 100) * circumference;
+  const segOff = ((off * scale) / 100) * circumference;
 
   return (
     <div
-      className="relative w-9 h-9 rounded-full mx-auto shrink-0 print:w-3.5 print:h-3.5"
+      className="inline-flex items-center justify-center mx-auto shrink-0"
       title={`محدوده مجاز: ${inside}% | خروج موجه: ${excused}% | خارج ناموجه: ${outside}% | خاموشی GPS: ${off}%`}
-      style={{
-        background: `conic-gradient(
-          #10b981 0% ${stop1}%,
-          #38bdf8 ${stop1}% ${stop2}%,
-          #f59e0b ${stop2}% ${stop3}%,
-          #ef4444 ${stop3}% 100%
-        )`,
-      }}
     >
-      <div
-        className={`absolute inset-[3.5px] rounded-full flex items-center justify-center print:hidden ${
-          isDark ? 'bg-tactical-surface1' : 'bg-white'
-        }`}
+      <svg
+        viewBox="0 0 36 36"
+        className="w-10 h-10 print:w-7 print:h-7 overflow-visible"
+        role="img"
+        aria-label={`${toPersianDigits(effectiveOk)} درصد`}
       >
-        <span
-          className={`text-[8.5px] font-bold tabular-nums leading-none ${
-            isDark ? 'text-slate-100' : 'text-slate-900'
+        <g transform="rotate(-90 18 18)">
+          <circle
+            cx="18"
+            cy="18"
+            r={radius}
+            fill="none"
+            className={isDark ? 'stroke-slate-700 print:stroke-slate-200' : 'stroke-slate-200'}
+            strokeWidth="4.2"
+          />
+          {segInside > 0 && (
+            <circle
+              cx="18"
+              cy="18"
+              r={radius}
+              fill="none"
+              stroke="#10b981"
+              strokeWidth="4.2"
+              strokeDasharray={`${segInside} ${circumference}`}
+              strokeDashoffset={0}
+            />
+          )}
+          {segExcused > 0 && (
+            <circle
+              cx="18"
+              cy="18"
+              r={radius}
+              fill="none"
+              stroke="#38bdf8"
+              strokeWidth="4.2"
+              strokeDasharray={`${segExcused} ${circumference}`}
+              strokeDashoffset={-segInside}
+            />
+          )}
+          {segOutside > 0 && (
+            <circle
+              cx="18"
+              cy="18"
+              r={radius}
+              fill="none"
+              stroke="#f59e0b"
+              strokeWidth="4.2"
+              strokeDasharray={`${segOutside} ${circumference}`}
+              strokeDashoffset={-(segInside + segExcused)}
+            />
+          )}
+          {segOff > 0 && (
+            <circle
+              cx="18"
+              cy="18"
+              r={radius}
+              fill="none"
+              stroke="#ef4444"
+              strokeWidth="4.2"
+              strokeDasharray={`${segOff} ${circumference}`}
+              strokeDashoffset={-(segInside + segExcused + segOutside)}
+            />
+          )}
+        </g>
+        <text
+          x="18"
+          y="18.5"
+          direction="ltr"
+          textAnchor="middle"
+          dominantBaseline="central"
+          className={`text-[9px] font-bold tabular-nums ${
+            isDark ? 'fill-slate-100 print:fill-slate-900' : 'fill-slate-900'
           }`}
         >
           {toPersianDigits(effectiveOk)}٪
-        </span>
-      </div>
+        </text>
+      </svg>
     </div>
   );
 };
@@ -938,6 +1049,12 @@ const TimesheetByDay = ({
                         </>
                       )}
                     </div>
+
+                    <LeaveInlineDetails
+                      leaveRequests={worker.leave_requests}
+                      leaveStatus={worker.leave_status}
+                      isDark={isDark}
+                    />
 
                     {worker.status === 'ABSENT' && isSmsOpen && (
                       <AttendanceSmsMiniList
