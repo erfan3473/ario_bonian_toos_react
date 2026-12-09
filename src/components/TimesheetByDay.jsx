@@ -20,12 +20,12 @@ const toPersianDigits = (value) =>
 
 const formatMinutesShort = (minutes) => {
   const mins = Number(minutes) || 0;
-  if (mins <= 0) return '۰ د';
+  if (mins <= 0) return '۰د';
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  if (h === 0) return `${toPersianDigits(m)} د`;
-  if (m === 0) return `${toPersianDigits(h)} س`;
-  return `${toPersianDigits(h)}س ${toPersianDigits(m)}د`;
+  if (h === 0) return `${toPersianDigits(m)}د`;
+  if (m === 0) return `${toPersianDigits(h)}س`;
+  return `${toPersianDigits(h)}س${toPersianDigits(m)}د`;
 };
 
 const JALALI_MONTH_NAMES = [
@@ -73,7 +73,7 @@ const getStatusInfo = (status, isDark) => {
         : 'text-sky-800 bg-sky-50 border-sky-600/35',
     },
     APPROVED: {
-      label: 'تایید شده',
+      label: 'تایید',
       color: isDark
         ? 'text-emerald-300 bg-emerald-500/15 border-emerald-500/40 print:text-slate-900 print:bg-emerald-50'
         : 'text-emerald-800 bg-emerald-50 border-emerald-600/35',
@@ -85,13 +85,13 @@ const getStatusInfo = (status, isDark) => {
         : 'text-indigo-800 bg-indigo-50 border-indigo-600/35',
     },
     APPROVED_PENDING_SIGN: {
-      label: 'در انتظار امضا',
+      label: 'انتظار امضا',
       color: isDark
         ? 'text-teal-300 bg-teal-500/15 border-teal-400/40 print:text-teal-900 print:bg-teal-50'
         : 'text-teal-800 bg-teal-50 border-teal-600/35',
     },
     PENDING: {
-      label: 'در انتظار',
+      label: 'انتظار',
       color: isDark
         ? 'text-amber-300 bg-amber-500/15 border-amber-500/40 print:text-amber-900 print:bg-amber-50'
         : 'text-amber-800 bg-amber-50 border-amber-600/35',
@@ -144,47 +144,45 @@ const StatusBadge = ({ status }) => {
   const { label, color } = getStatusInfo(status, isDark);
   return (
     <span
-      className={`inline-block px-1.5 py-0.5 print:px-1 print:py-0 rounded-[2px] text-[10px] print:text-[7px] font-semibold border tracking-normal whitespace-nowrap ${color}`}
+      className={`inline-block px-1 py-0 rounded-[2px] text-[9.5px] print:text-[6.5px] leading-tight font-semibold border tracking-normal whitespace-nowrap ${color}`}
     >
       {label}
     </span>
   );
 };
 
-const LeaveInlineDetails = ({ leaveRequests = [], leaveStatus, isDark }) => {
+const LeaveInlineTag = ({ leaveRequests = [], leaveStatus, isDark }) => {
   if (!leaveRequests || leaveRequests.length === 0) return null;
   const primary = leaveRequests[0];
   const st = primary.status || leaveStatus;
   const approvalShort =
     st === 'APPROVED'
-      ? 'تایید قطعی'
+      ? 'قطعی'
       : st === 'APPROVED_PENDING_SIGN'
-      ? 'در انتظار امضا'
+      ? 'انتظار امضا'
       : st === 'SUPERVISOR_APPROVED'
       ? 'تایید سرپرست'
       : st === 'PENDING'
-      ? 'در انتظار تایید'
+      ? 'انتظار'
       : st === 'REJECTED'
-      ? 'رد شده'
+      ? 'رد'
       : primary.status_label || '';
 
+  const fullTitle = `${primary.leave_type_name || 'مرخصی'} (${primary.is_paid ? 'با حقوق' : 'بدون حقوق'}) - ${approvalShort}`;
+
   return (
-    <div
-      className={`mt-1 print:mt-0.5 px-1.5 py-0.5 print:px-1 print:py-0 rounded-[2px] border text-[9px] print:text-[6.5px] leading-tight text-right ${
+    <span
+      title={fullTitle}
+      className={`inline-flex items-center gap-0.5 px-1 py-0 rounded-[2px] border text-[9px] print:text-[6px] leading-tight whitespace-nowrap ${
         isDark
           ? 'bg-sky-400/10 border-sky-400/30 text-sky-200 print:bg-sky-50 print:border-sky-300 print:text-slate-900'
           : 'bg-sky-50 border-sky-600/25 text-sky-900'
       }`}
     >
-      <div className="font-bold truncate">
-        {primary.leave_type_name || 'مرخصی'} ({primary.is_paid ? 'با حقوق' : 'بدون حقوق'})
-      </div>
-      {approvalShort && (
-        <div className={`text-[8.5px] print:text-[6px] ${isDark ? 'text-sky-300/90 print:text-slate-700' : 'text-sky-700'}`}>
-          {approvalShort}
-        </div>
-      )}
-    </div>
+      <span className="font-bold">{primary.leave_type_name || 'مرخصی'}</span>
+      <span className="opacity-80">•{primary.is_paid ? 'باحقوق' : 'بدون‌حقوق'}</span>
+      {approvalShort && <span className="opacity-80">•{approvalShort}</span>}
+    </span>
   );
 };
 
@@ -192,8 +190,8 @@ const ComplianceCell = ({ stats, isDark }) => {
   const comp = stats?.compliance;
   if (!comp) {
     return (
-      <span className={`text-[10px] print:text-[7px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-        ---
+      <span className={`text-[9.5px] print:text-[6.5px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+        -
       </span>
     );
   }
@@ -221,65 +219,61 @@ const ComplianceCell = ({ stats, isDark }) => {
 
   const excuses = comp.excuses || [];
   const flags = comp.flags || [];
+  const detailTooltip = [
+    comp.policy_name ? `قانون: ${comp.policy_name}` : '',
+    ...excuses.map((e) => `توجیه: ${e.label} (${e.minutes} دقیقه)`),
+    ...flags.map((f) => `هشدار: ${f}`),
+  ]
+    .filter(Boolean)
+    .join(' | ');
 
   return (
-    <div className="space-y-1 text-right min-w-[165px] print:min-w-0">
-      <div className="flex items-center justify-between gap-1 flex-wrap">
+    <div title={detailTooltip} className="flex items-center gap-1 whitespace-nowrap">
+      <span
+        className={`inline-flex items-center gap-0.5 px-1 py-0 rounded-[2px] border text-[9px] print:text-[6.2px] leading-tight font-bold whitespace-nowrap ${
+          badgeStyleMap[comp.status] || badgeStyleMap.EXEMPT
+        }`}
+      >
+        <span>{comp.status_label}</span>
+        {comp.status !== 'EXEMPT' && comp.status !== 'NO_DATA' && (
+          <span className="tabular-nums">({toPersianDigits(comp.score)}٪)</span>
+        )}
+      </span>
+
+      {comp.policy_name && (
         <span
-          className={`inline-flex items-center gap-1 px-1.5 py-0.5 print:px-1 print:py-0 rounded-[2px] border text-[10px] print:text-[6.5px] font-bold whitespace-nowrap ${
-            badgeStyleMap[comp.status] || badgeStyleMap.EXEMPT
+          className={`text-[9px] print:text-[6px] truncate max-w-[75px] print:max-w-[55px] ${
+            isDark ? 'text-slate-400 print:text-slate-700' : 'text-slate-600'
           }`}
         >
-          <span>{comp.status_label}</span>
-          {comp.status !== 'EXEMPT' && comp.status !== 'NO_DATA' && (
-            <span className="tabular-nums">({toPersianDigits(comp.score)}٪)</span>
-          )}
+          {comp.policy_name}
         </span>
-      </div>
-
-      <div
-        className={`text-[9.5px] print:text-[6.5px] truncate max-w-[180px] print:max-w-none ${
-          isDark ? 'text-slate-400 print:text-slate-700' : 'text-slate-600'
-        }`}
-        title={comp.policy_name}
-      >
-        قانون: {comp.policy_name}
-      </div>
+      )}
 
       {excuses.length > 0 && (
-        <div className="flex flex-col gap-0.5">
-          {excuses.slice(0, 2).map((exc, i) => (
-            <div
-              key={i}
-              title={`${exc.label} (${toPersianDigits(exc.minutes)} دقیقه)`}
-              className={`text-[9px] print:text-[6.5px] px-1 py-0.5 rounded-[2px] border truncate max-w-[185px] print:max-w-none ${
-                isDark
-                  ? 'bg-sky-400/10 border-sky-400/30 text-sky-300 print:bg-transparent print:border-0 print:text-slate-800'
-                  : 'bg-sky-50 border-sky-600/25 text-sky-800 print:bg-transparent print:border-0'
-              }`}
-            >
-              {exc.label} ({formatMinutesShort(exc.minutes)})
-            </div>
-          ))}
-        </div>
+        <span
+          className={`text-[8.5px] print:text-[6px] px-1 py-0 rounded-[2px] border truncate max-w-[95px] print:max-w-[65px] ${
+            isDark
+              ? 'bg-sky-400/10 border-sky-400/30 text-sky-300 print:bg-transparent print:border-0 print:text-slate-800'
+              : 'bg-sky-50 border-sky-600/25 text-sky-800 print:bg-transparent print:border-0'
+          }`}
+        >
+          {excuses[0].label}
+          {excuses.length > 1 ? ` +${toPersianDigits(excuses.length - 1)}` : ''}
+        </span>
       )}
 
       {flags.length > 0 && (
-        <div className="flex flex-col gap-0.5">
-          {flags.slice(0, 2).map((flg, i) => (
-            <div
-              key={i}
-              title={flg}
-              className={`text-[9px] print:text-[6.5px] px-1 py-0.5 rounded-[2px] border truncate max-w-[185px] print:max-w-none ${
-                isDark
-                  ? 'bg-red-500/10 border-red-500/30 text-red-300 print:bg-transparent print:border-0 print:text-red-800'
-                  : 'bg-red-50 border-red-600/25 text-red-700 print:bg-transparent print:border-0'
-              }`}
-            >
-              {flg}
-            </div>
-          ))}
-        </div>
+        <span
+          className={`text-[8.5px] print:text-[6px] px-1 py-0 rounded-[2px] border truncate max-w-[95px] print:max-w-[65px] ${
+            isDark
+              ? 'bg-red-500/10 border-red-500/30 text-red-300 print:bg-transparent print:border-0 print:text-red-800'
+              : 'bg-red-50 border-red-600/25 text-red-700 print:bg-transparent print:border-0'
+          }`}
+        >
+          {flags[0]}
+          {flags.length > 1 ? ` +${toPersianDigits(flags.length - 1)}` : ''}
+        </span>
       )}
     </div>
   );
@@ -289,8 +283,8 @@ const DailyGpsMiniDonut = ({ stats, isDark }) => {
   const comp = stats?.compliance;
   if (!stats || (!comp && stats.total_logs === 0)) {
     return (
-      <span className={`text-[10px] print:text-[7px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-        ---
+      <span className={`text-[9.5px] print:text-[6.5px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+        -
       </span>
     );
   }
@@ -318,7 +312,7 @@ const DailyGpsMiniDonut = ({ stats, isDark }) => {
     >
       <svg
         viewBox="0 0 36 36"
-        className="w-10 h-10 print:w-7 print:h-7 overflow-visible"
+        className="w-6 h-6 print:w-4 print:h-4 overflow-visible"
         role="img"
         aria-label={`${toPersianDigits(effectiveOk)} درصد`}
       >
@@ -329,7 +323,7 @@ const DailyGpsMiniDonut = ({ stats, isDark }) => {
             r={radius}
             fill="none"
             className={isDark ? 'stroke-slate-700 print:stroke-slate-200' : 'stroke-slate-200'}
-            strokeWidth="4.2"
+            strokeWidth="4.4"
           />
           {segInside > 0 && (
             <circle
@@ -338,7 +332,7 @@ const DailyGpsMiniDonut = ({ stats, isDark }) => {
               r={radius}
               fill="none"
               stroke="#10b981"
-              strokeWidth="4.2"
+              strokeWidth="4.4"
               strokeDasharray={`${segInside} ${circumference}`}
               strokeDashoffset={0}
             />
@@ -350,7 +344,7 @@ const DailyGpsMiniDonut = ({ stats, isDark }) => {
               r={radius}
               fill="none"
               stroke="#38bdf8"
-              strokeWidth="4.2"
+              strokeWidth="4.4"
               strokeDasharray={`${segExcused} ${circumference}`}
               strokeDashoffset={-segInside}
             />
@@ -362,7 +356,7 @@ const DailyGpsMiniDonut = ({ stats, isDark }) => {
               r={radius}
               fill="none"
               stroke="#f59e0b"
-              strokeWidth="4.2"
+              strokeWidth="4.4"
               strokeDasharray={`${segOutside} ${circumference}`}
               strokeDashoffset={-(segInside + segExcused)}
             />
@@ -374,7 +368,7 @@ const DailyGpsMiniDonut = ({ stats, isDark }) => {
               r={radius}
               fill="none"
               stroke="#ef4444"
-              strokeWidth="4.2"
+              strokeWidth="4.4"
               strokeDasharray={`${segOff} ${circumference}`}
               strokeDashoffset={-(segInside + segExcused + segOutside)}
             />
@@ -386,7 +380,7 @@ const DailyGpsMiniDonut = ({ stats, isDark }) => {
           direction="ltr"
           textAnchor="middle"
           dominantBaseline="central"
-          className={`text-[9px] font-bold tabular-nums ${
+          className={`text-[9.5px] font-bold tabular-nums ${
             isDark ? 'fill-slate-100 print:fill-slate-900' : 'fill-slate-900'
           }`}
         >
@@ -403,31 +397,27 @@ const AttendanceSmsMiniList = ({ logs = [], onRefresh, refreshingId, isLoading }
 
   if (isLoading) {
     return (
-      <div className={`text-[10px] mt-1 w-full flex items-center justify-center gap-1 tracking-normal no-print ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
-        <ArrowPathIcon className="w-3 h-3 animate-spin" />
-        در حال دریافت لاگ...
-      </div>
+      <span className={`text-[9px] inline-flex items-center gap-0.5 no-print ${isDark ? 'text-sky-400' : 'text-sky-700'}`}>
+        <ArrowPathIcon className="w-2.5 h-2.5 animate-spin" />
+        لاگ...
+      </span>
     );
   }
 
   if (!logs.length) {
-    return (
-      <div className="text-[10px] mt-1 w-full text-center text-slate-500 tracking-normal no-print">
-        لاگی ثبت نشده
-      </div>
-    );
+    return <span className="text-[9px] text-slate-500 no-print">بدون لاگ</span>;
   }
 
   return (
-    <div className="flex flex-wrap justify-center gap-1 mt-1 w-full no-print">
+    <div className="inline-flex items-center gap-1 no-print">
       {logs.map((log) => {
         const statusLabel =
           log.delivery_status === 'DELIVERED'
-            ? 'تحویل شد'
+            ? 'تحویل'
             : log.delivery_status === 'FAILED'
             ? 'ناموفق'
             : log.delivery_status === 'SENT'
-            ? 'ارسال شده'
+            ? 'ارسال'
             : 'نامشخص';
 
         const statusColor =
@@ -450,9 +440,9 @@ const AttendanceSmsMiniList = ({ logs = [], onRefresh, refreshingId, isLoading }
         const canRefresh = !['DELIVERED', 'FAILED'].includes(log.delivery_status);
 
         return (
-          <div
+          <span
             key={log.id}
-            className={`flex items-center gap-1 text-[10px] border rounded-[2px] px-1.5 py-0.5 tracking-normal ${statusColor}`}
+            className={`inline-flex items-center gap-0.5 text-[9px] border rounded-[2px] px-1 py-0 ${statusColor}`}
           >
             <span className="font-semibold">{statusLabel}</span>
             {canRefresh && (
@@ -461,9 +451,7 @@ const AttendanceSmsMiniList = ({ logs = [], onRefresh, refreshingId, isLoading }
                 onClick={() => onRefresh(log.id)}
                 disabled={refreshingId === log.id}
                 title="استعلام وضعیت از مخابرات"
-                className={`flex items-center justify-center p-0.5 rounded-[2px] disabled:opacity-50 transition-colors ${
-                  isDark ? 'bg-tactical-canvas hover:bg-tactical-hover' : 'bg-white hover:bg-slate-100'
-                }`}
+                className="p-0.5 disabled:opacity-50"
               >
                 {refreshingId === log.id ? (
                   <ArrowPathIcon className="w-2.5 h-2.5 animate-spin" />
@@ -472,74 +460,48 @@ const AttendanceSmsMiniList = ({ logs = [], onRefresh, refreshingId, isLoading }
                 )}
               </button>
             )}
-          </div>
+          </span>
         );
       })}
     </div>
   );
 };
 
-const ApprovalStepsMiniTable = ({ steps }) => {
-  const mode = useSelector((s) => s.theme?.mode || 'dark');
-  const isDark = mode === 'dark';
-
+const ApprovalStepsCompactInline = ({ steps, isDark }) => {
   if (!steps || steps.length === 0) {
-    return <span className="text-[10px] opacity-35">-</span>;
+    return <span className="text-[9.5px] opacity-30">-</span>;
   }
 
   return (
-    <table
-      className={`print-mini-table w-full text-[10px] border rounded-[2px] overflow-hidden ${
-        isDark ? 'border-slate-400/20 print:border-slate-300' : 'border-slate-900/15'
-      }`}
-    >
-      <thead>
-        <tr className={isDark ? 'bg-tactical-surface2 print:bg-slate-100' : 'bg-slate-100'}>
-          <th className={`px-1 py-0.5 text-center font-semibold border-b ${isDark ? 'border-slate-400/15 text-slate-300 print:text-slate-800' : 'border-slate-900/10 text-slate-700'}`}>
-            مرحله
-          </th>
-          <th className={`px-1 py-0.5 text-center font-semibold border-b ${isDark ? 'border-slate-400/15 text-slate-300 print:text-slate-800' : 'border-slate-900/10 text-slate-700'}`}>
-            وضعیت
-          </th>
-          <th className={`px-1 py-0.5 text-center font-semibold border-b ${isDark ? 'border-slate-400/15 text-slate-300 print:text-slate-800' : 'border-slate-900/10 text-slate-700'}`}>
-            تأییدکننده
-          </th>
-          <th className={`px-1 py-0.5 text-center font-semibold border-b ${isDark ? 'border-slate-400/15 text-slate-300 print:text-slate-800' : 'border-slate-900/10 text-slate-700'}`}>
-            دقیقه
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {steps.map((step, idx) => (
-          <tr
+    <div className="flex items-center gap-1 whitespace-nowrap">
+      {steps.map((step, idx) => {
+        const isApp = step.status === 'APPROVED';
+        const isRej = step.status === 'REJECTED';
+        const chipClass = isApp
+          ? isDark
+            ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-300 print:bg-transparent print:border-slate-400 print:text-slate-900'
+            : 'bg-emerald-50 border-emerald-600/30 text-emerald-800'
+          : isRej
+          ? isDark
+            ? 'bg-red-500/10 border-red-500/35 text-red-300 print:bg-transparent print:border-slate-400 print:text-red-800'
+            : 'bg-red-50 border-red-600/30 text-red-700'
+          : isDark
+          ? 'bg-tactical-canvas border-slate-400/25 text-slate-300 print:bg-transparent print:border-slate-300 print:text-slate-800'
+          : 'bg-slate-50 border-slate-900/15 text-slate-700';
+
+        return (
+          <span
             key={idx}
-            className={`border-t ${
-              isDark
-                ? 'border-slate-400/15 even:bg-tactical-canvas/50 print:even:bg-slate-50'
-                : 'border-slate-900/10 even:bg-slate-50'
-            }`}
+            title={`مرحله ${step.step_order ?? '-'}: ${step.approver_name || '---'} | ${step.approved_minutes_after ?? 0} دقیقه`}
+            className={`inline-flex items-center gap-1 px-1 py-0 rounded-[2px] border text-[9px] print:text-[6px] leading-tight tabular-nums ${chipClass}`}
           >
-            <td className="px-1 py-0.5 text-center tabular-nums">
-              {step.step_order !== null && step.step_order !== undefined
-                ? toPersianDigits(step.step_order)
-                : '-'}
-            </td>
-            <td className="px-1 py-0.5 text-center">
-              <StatusBadge status={step.status} />
-            </td>
-            <td
-              className="px-1 py-0.5 text-center truncate max-w-[85px] tracking-normal"
-              title={step.approver_name}
-            >
-              {step.approver_name || '---'}
-            </td>
-            <td className="px-1 py-0.5 text-center tabular-nums" title="دقیقه تایید شده">
-              {toPersianDigits(step.approved_minutes_after ?? 0)}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+            <span className="font-bold">{toPersianDigits(step.step_order ?? idx + 1)}:</span>
+            <span className="truncate max-w-[65px] print:max-w-[50px]">{step.approver_name || '---'}</span>
+            <span className="font-bold">({toPersianDigits(step.approved_minutes_after ?? 0)}د)</span>
+          </span>
+        );
+      })}
+    </div>
   );
 };
 
@@ -582,7 +544,7 @@ const TimesheetByDay = ({
   if (!meta?.days?.length) {
     return (
       <div
-        className={`mt-3 p-6 text-center border border-dashed rounded-[2px] tracking-normal ${
+        className={`mt-2 p-4 text-center border border-dashed rounded-[2px] text-xs tracking-normal ${
           isDark
             ? 'bg-tactical-surface1 border-slate-400/20 text-slate-400'
             : 'bg-white border-slate-900/15 text-slate-500'
@@ -635,59 +597,59 @@ const TimesheetByDay = ({
   const textSecondary = isDark ? 'text-slate-400 print:text-slate-600' : 'text-slate-600';
 
   return (
-    <div className="space-y-2 print:space-y-1">
-      <div className="flex items-center justify-between gap-2 print:mb-0.5">
-        <div className="flex items-center gap-2">
-          <span className={`w-1.5 h-4 rounded-[1px] print:hidden ${isDark ? 'bg-sky-400' : 'bg-sky-600'}`} />
-          <h3 className={`text-sm font-bold tracking-normal print:text-[9px] ${textPrimary}`}>
+    <div className="space-y-1.5 print:space-y-0.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <span className={`w-1 h-3.5 rounded-[1px] print:hidden ${isDark ? 'bg-sky-400' : 'bg-sky-600'}`} />
+          <h3 className={`text-xs font-bold tracking-normal print:text-[8.5px] ${textPrimary}`}>
             جدول تفکیکی تردد، اضافه‌کاری و پایش مکانی روزانه
           </h3>
         </div>
-        <span className={`text-[11px] tabular-nums tracking-normal print:text-[8px] ${textSecondary}`}>
+        <span className={`text-[10.5px] tabular-nums tracking-normal print:text-[7.5px] ${textSecondary}`}>
           {toPersianDigits(meta.days.length)} روز کاری / تقویمی
         </span>
       </div>
 
       <div
-        className={`overflow-x-auto rounded-[2px] border max-h-[75vh] overflow-y-auto print:max-h-none print:overflow-visible ${
+        className={`overflow-x-auto rounded-[2px] border max-h-[80vh] overflow-y-auto print:max-h-none print:overflow-visible ${
           isDark
             ? 'border-slate-400/20 bg-tactical-surface1 print:bg-white print:border-slate-400'
             : 'border-slate-900/20 bg-white'
         }`}
       >
-        <table className="print-compact-table w-full text-[11px] border-collapse">
+        <table className="print-compact-table w-full text-[10.5px] leading-tight border-collapse">
           <thead className="sticky top-0 z-20 print:static">
             <tr
-              className={`border-b-2 tracking-normal ${
+              className={`border-b tracking-normal whitespace-nowrap ${
                 isDark
-                  ? 'bg-tactical-surface2 border-slate-400/25 text-slate-200 print:bg-slate-200 print:text-slate-900'
-                  : 'bg-tactical-lightElevated border-slate-900/20 text-slate-800'
+                  ? 'bg-tactical-surface2 border-slate-400/30 text-slate-200 print:bg-slate-200 print:text-slate-900'
+                  : 'bg-tactical-lightElevated border-slate-900/25 text-slate-800'
               }`}
             >
               <th
-                className={`px-2.5 py-2.5 text-right font-bold min-w-[165px] print:min-w-0 sticky right-0 z-30 border-e print:static ${
+                className={`px-2 py-1.5 text-right font-bold sticky right-0 z-30 border-e print:static ${
                   isDark
-                    ? 'bg-tactical-surface2 border-slate-400/20 print:bg-slate-200'
-                    : 'bg-tactical-lightElevated border-slate-900/15'
+                    ? 'bg-tactical-surface2 border-slate-400/25 print:bg-slate-200'
+                    : 'bg-tactical-lightElevated border-slate-900/20'
                 }`}
               >
-                ردیف و نام پرسنل
+                ردیف / نام پرسنل
               </th>
-              <th className={`px-2 py-2.5 text-center font-bold min-w-[160px] print:min-w-0 border-e ${borderHairline}`}>
-                وضعیت <span className="no-print">/ پیامک</span>
+              <th className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline}`}>
+                وضعیت / مرخصی
               </th>
 
               {Array.from({ length: maxAttCount }).map((_, idx) => (
                 <React.Fragment key={`d-att-h-${idx}`}>
                   <th
-                    className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline} ${
+                    className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline} ${
                       isDark ? 'bg-emerald-500/10 text-emerald-300 print:bg-slate-200 print:text-slate-900' : 'bg-emerald-50/70 text-emerald-800'
                     }`}
                   >
                     ورود {toPersianDigits(idx + 1)}
                   </th>
                   <th
-                    className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline} ${
+                    className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline} ${
                       isDark ? 'bg-red-500/10 text-red-300 print:bg-slate-200 print:text-slate-900' : 'bg-red-50/70 text-red-800'
                     }`}
                   >
@@ -699,14 +661,14 @@ const TimesheetByDay = ({
               {Array.from({ length: maxOtCount }).map((_, idx) => (
                 <React.Fragment key={`d-ot-h-${idx}`}>
                   <th
-                    className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline} ${
+                    className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline} ${
                       isDark ? 'bg-amber-500/10 text-amber-300 print:bg-slate-200 print:text-slate-900' : 'bg-amber-50/70 text-amber-800'
                     }`}
                   >
                     اضافه‌کار از {maxOtCount > 1 ? toPersianDigits(idx + 1) : ''}
                   </th>
                   <th
-                    className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline} ${
+                    className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline} ${
                       isDark ? 'bg-amber-500/10 text-amber-300 print:bg-slate-200 print:text-slate-900' : 'bg-amber-50/70 text-amber-800'
                     }`}
                   >
@@ -715,83 +677,63 @@ const TimesheetByDay = ({
                 </React.Fragment>
               ))}
 
-              <th className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline}`}>
-                جمع اضافه‌کار
-                <br />
-                (سیستم)
+              <th className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline}`}>
+                اضافه‌کار سیستم
               </th>
               <th
-                className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline} ${
+                className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline} ${
                   isDark ? 'text-emerald-300 print:text-slate-900' : 'text-emerald-800'
                 }`}
               >
-                تاییدشده
-                <br />
-                اضافه‌کار
+                اضافه‌کار تایید
               </th>
-              <th className={`px-2 py-2.5 text-center font-bold min-w-[175px] print:min-w-0 border-e ${borderHairline}`}>
+              <th className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline}`}>
                 مراحل تأیید
               </th>
               <th
-                className={`px-2 py-2.5 text-center font-bold min-w-[130px] print:min-w-0 border-e-2 ${
-                  isDark ? 'border-slate-400/30' : 'border-slate-900/25'
+                className={`px-1.5 py-1.5 text-center font-bold border-e-2 ${
+                  isDark ? 'border-slate-400/35' : 'border-slate-900/25'
                 }`}
               >
-                کارکرد
-                <br />
-                (کل / شب / جمعه)
+                کارکرد (کل / شب / جمعه)
               </th>
 
               <th
-                className={`px-2 py-2.5 text-center font-bold min-w-[175px] print:min-w-0 border-e ${borderHairline} ${
+                className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline} ${
                   isDark ? 'text-sky-300 print:text-slate-900' : 'text-sky-800'
                 }`}
               >
-                انطباق مکانی و
-                <br />
-                شواهد توجیه
+                انطباق مکانی و شواهد
               </th>
-              <th className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline}`}>
-                مسافت
-                <br />
-                (کیلومتر)
+              <th className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline}`}>
+                مسافت (کم)
               </th>
-              <th className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline}`}>
-                تعداد
-                <br />
+              <th className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline}`}>
                 نقاط
               </th>
               <th
-                className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline} ${
+                className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline} ${
                   isDark ? 'text-emerald-400 print:text-slate-900' : 'text-emerald-700'
                 }`}
               >
-                محدوده
-                <br />
-                مجاز
+                محدوده مجاز
               </th>
               <th
-                className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline} ${
+                className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline} ${
                   isDark ? 'text-amber-400 print:text-slate-900' : 'text-amber-700'
                 }`}
               >
-                خارج
-                <br />
-                ناموجه
+                خارج ناموجه
               </th>
               <th
-                className={`px-2 py-2.5 text-center font-bold border-e whitespace-nowrap ${borderHairline} ${
+                className={`px-1.5 py-1.5 text-center font-bold border-e ${borderHairline} ${
                   isDark ? 'text-red-400 print:text-slate-900' : 'text-red-700'
                 }`}
               >
-                خاموشی
-                <br />
-                GPS
+                خاموشی GPS
               </th>
-              <th className="px-2 py-2.5 text-center font-bold whitespace-nowrap">
+              <th className="px-1.5 py-1.5 text-center font-bold">
                 نمودار
-                <br />
-                مکانی
               </th>
             </tr>
           </thead>
@@ -807,24 +749,24 @@ const TimesheetByDay = ({
                 return (
                   <tr
                     key={`header-${day.gregorian_date}`}
-                    className={`print-day-header border-t-2 border-b ${
+                    className={`print-day-header border-t border-b ${
                       isDark
-                        ? 'border-t-sky-400/45 border-b-slate-400/20 bg-tactical-canvas print:bg-slate-200'
-                        : 'border-t-sky-600/45 border-b-slate-900/15 bg-slate-200/85'
+                        ? 'border-t-sky-400/40 border-b-slate-400/25 bg-tactical-canvas print:bg-slate-200'
+                        : 'border-t-sky-600/40 border-b-slate-900/20 bg-slate-200/90'
                     }`}
                   >
-                    <td colSpan={totalColSpan} className="px-3 py-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 flex-wrap">
+                    <td colSpan={totalColSpan} className="px-2.5 py-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
                           <span
-                            className={`font-bold text-xs sm:text-sm print:text-[8.5px] tracking-normal tabular-nums ${
+                            className={`font-bold text-[11px] print:text-[7.5px] tracking-normal tabular-nums ${
                               isDark ? 'text-sky-300 print:text-slate-900' : 'text-slate-900'
                             }`}
                           >
                             {formatDayJalaliTitle(day)}
                           </span>
                           <span
-                            className={`px-2 py-0.5 print:px-1.5 print:py-0 rounded-[2px] text-[10px] print:text-[7px] font-semibold border tracking-normal ${
+                            className={`px-1.5 py-0 rounded-[2px] text-[9.5px] print:text-[6.5px] font-semibold border tracking-normal ${
                               isHoliday
                                 ? isDark
                                   ? 'bg-red-500/15 text-red-300 border-red-500/40 print:bg-red-50 print:text-red-800'
@@ -844,13 +786,13 @@ const TimesheetByDay = ({
 
                         <div className="flex items-center gap-2">
                           <span
-                            className={`text-[11px] print:text-[7.5px] font-semibold px-2 py-0.5 print:px-1.5 print:py-0 rounded-[2px] border tabular-nums tracking-normal ${
+                            className={`text-[10px] print:text-[7px] font-semibold px-1.5 py-0 rounded-[2px] border tabular-nums tracking-normal ${
                               isDark
                                 ? 'text-slate-200 bg-tactical-surface2 border-slate-400/20 print:bg-white print:text-slate-900'
                                 : 'text-slate-800 bg-white border-slate-900/15'
                             }`}
                           >
-                            تعداد افراد: {toPersianDigits(totalWorkers)}
+                            پرسنل: {toPersianDigits(totalWorkers)} نفر
                           </span>
 
                           {totalWorkers > 0 && onFetchDayGps && (
@@ -858,7 +800,7 @@ const TimesheetByDay = ({
                               type="button"
                               disabled={isBulkGpsRunning || isThisDayLoading}
                               onClick={() => onFetchDayGps(day.gregorian_date)}
-                              className={`h-6 px-2 rounded-[2px] border text-[10px] font-semibold inline-flex items-center gap-1 tracking-normal transition-colors disabled:opacity-50 no-print ${
+                              className={`h-5 px-1.5 rounded-[2px] border text-[9.5px] font-semibold inline-flex items-center gap-1 tracking-normal transition-colors disabled:opacity-50 no-print ${
                                 isDark
                                   ? 'bg-emerald-500/10 border-emerald-400/40 text-emerald-300 hover:bg-emerald-500/20'
                                   : 'bg-white border-emerald-600/40 text-emerald-800 hover:bg-emerald-50'
@@ -866,11 +808,11 @@ const TimesheetByDay = ({
                               title="محاسبه آمار موقعیت مکانی فقط برای این روز"
                             >
                               {isThisDayLoading ? (
-                                <ArrowPathIcon className="w-3 h-3 animate-spin" />
+                                <ArrowPathIcon className="w-2.5 h-2.5 animate-spin" />
                               ) : (
-                                <SignalIcon className="w-3 h-3" />
+                                <SignalIcon className="w-2.5 h-2.5" />
                               )}
-                              <span>آمار مکانی این روز</span>
+                              <span>مکانی روز</span>
                             </button>
                           )}
                         </div>
@@ -885,7 +827,7 @@ const TimesheetByDay = ({
                   <tr key={`empty-${row.day.gregorian_date}`}>
                     <td
                       colSpan={totalColSpan}
-                      className={`px-2 py-3 text-center text-[11px] tracking-normal ${textSecondary}`}
+                      className={`px-2 py-1.5 text-center text-[10px] tracking-normal ${textSecondary}`}
                     >
                       هیچ کارگری در این روز ثبت نشده است.
                     </td>
@@ -922,11 +864,11 @@ const TimesheetByDay = ({
 
               const rowBgClass = isEven
                 ? isDark
-                  ? 'bg-tactical-surface1 hover:bg-tactical-hover border-b-2 border-tactical-canvas print:bg-white'
-                  : 'bg-white hover:bg-sky-50/45 border-b-2 border-slate-200'
+                  ? 'bg-tactical-surface1 hover:bg-tactical-hover border-b border-slate-400/15 print:bg-white'
+                  : 'bg-white hover:bg-sky-50/50 border-b border-slate-200'
                 : isDark
-                ? 'bg-tactical-surface2/80 hover:bg-tactical-hover border-b-2 border-tactical-canvas print:bg-slate-50'
-                : 'bg-slate-100/75 hover:bg-sky-50/45 border-b-2 border-slate-200';
+                ? 'bg-tactical-surface2/75 hover:bg-tactical-hover border-b border-slate-400/15 print:bg-slate-50'
+                : 'bg-slate-50/90 hover:bg-sky-50/50 border-b border-slate-200';
 
               const stickyBgClass = isEven
                 ? isDark
@@ -934,15 +876,15 @@ const TimesheetByDay = ({
                   : 'bg-white'
                 : isDark
                 ? 'bg-tactical-surface2 print:bg-slate-50'
-                : 'bg-slate-100';
+                : 'bg-slate-50';
 
               return (
                 <tr
                   key={`${day.gregorian_date}-${worker.worker_id}`}
-                  className={`transition-colors duration-150 print-row-avoid-break ${rowBgClass}`}
+                  className={`transition-colors duration-100 print-row-avoid-break ${rowBgClass}`}
                 >
                   <td
-                    className={`px-2.5 py-2 text-right font-bold sticky right-0 z-10 border-e border-s-[3px] align-middle print:static print:border-s ${borderHairline} ${stickyBgClass} ${textPrimary} ${
+                    className={`px-2 py-1 text-right font-bold sticky right-0 z-10 border-e border-s-2 align-middle whitespace-nowrap print:static print:border-s ${borderHairline} ${stickyBgClass} ${textPrimary} ${
                       isEven
                         ? isDark
                           ? 'border-s-sky-400/50'
@@ -952,9 +894,9 @@ const TimesheetByDay = ({
                         : 'border-s-amber-600/50'
                     }`}
                   >
-                    <div className="flex items-center gap-2 print:gap-1">
+                    <div className="flex items-center gap-1.5 print:gap-1">
                       <span
-                        className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1 print:min-w-[14px] print:h-3.5 print:px-0.5 print:text-[7px] rounded-[2px] text-[10px] font-bold tabular-nums border shrink-0 ${
+                        className={`inline-flex items-center justify-center min-w-[18px] h-4 px-1 print:min-w-[13px] print:h-3 print:px-0.5 print:text-[6.5px] rounded-[2px] text-[9.5px] font-bold tabular-nums border shrink-0 ${
                           isDark
                             ? 'bg-tactical-canvas border-slate-400/20 text-slate-300 print:bg-slate-100 print:text-slate-800 print:border-slate-300'
                             : 'bg-white border-slate-900/15 text-slate-700'
@@ -962,16 +904,14 @@ const TimesheetByDay = ({
                       >
                         {toPersianDigits(workerIndex)}
                       </span>
-                      <div className="min-w-0">
-                        <div className="tracking-normal truncate max-w-[125px] print:max-w-none print:whitespace-nowrap" title={worker.worker_name}>
-                          {worker.worker_name}
-                        </div>
-                        {worker.position_title && (
-                          <div className={`text-[9px] font-medium truncate max-w-[125px] print:hidden ${textSecondary}`}>
-                            {worker.position_title}
-                          </div>
-                        )}
-                      </div>
+                      <span className="tracking-normal truncate max-w-[135px] print:max-w-none" title={`${worker.worker_name}${worker.position_title ? ` (${worker.position_title})` : ''}`}>
+                        {worker.worker_name}
+                      </span>
+                      {worker.position_title && (
+                        <span className={`text-[9px] font-normal truncate max-w-[75px] print:hidden ${textSecondary}`}>
+                          • {worker.position_title}
+                        </span>
+                      )}
 
                       {worker.status === 'PRESENT' && onFetchSingleWorkerDayGps && (
                         <button
@@ -979,7 +919,7 @@ const TimesheetByDay = ({
                           disabled={isBulkGpsRunning || isRowGpsLoading}
                           onClick={() => onFetchSingleWorkerDayGps(worker.worker_id, day.gregorian_date)}
                           title="دریافت آمار مکانی این فرد در همین روز"
-                          className={`ms-auto p-1 rounded-[2px] border transition-colors no-print ${
+                          className={`ms-auto p-0.5 rounded-[2px] border transition-colors no-print ${
                             gps
                               ? isDark
                                 ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
@@ -990,18 +930,24 @@ const TimesheetByDay = ({
                           }`}
                         >
                           {isRowGpsLoading ? (
-                            <ArrowPathIcon className="w-3 h-3 animate-spin" />
+                            <ArrowPathIcon className="w-2.5 h-2.5 animate-spin" />
                           ) : (
-                            <MapPinIcon className="w-3 h-3" />
+                            <MapPinIcon className="w-2.5 h-2.5" />
                           )}
                         </button>
                       )}
                     </div>
                   </td>
 
-                  <td className={`px-2 py-2 border-e align-middle ${borderHairline}`}>
-                    <div className="flex flex-wrap items-center justify-center gap-1.5 print:gap-0.5">
+                  <td className={`px-1.5 py-1 border-e align-middle whitespace-nowrap ${borderHairline}`}>
+                    <div className="flex items-center justify-center gap-1 print:gap-0.5">
                       <StatusBadge status={isIncomplete ? 'خروج نخورده' : worker.status} />
+
+                      <LeaveInlineTag
+                        leaveRequests={worker.leave_requests}
+                        leaveStatus={worker.leave_status}
+                        isDark={isDark}
+                      />
 
                       {worker.status === 'ABSENT' && (
                         <>
@@ -1014,7 +960,7 @@ const TimesheetByDay = ({
                             title={
                               isSmsAlreadySent ? 'پیامک قبلاً ارسال شده است' : 'ارسال پیامک یادآوری'
                             }
-                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-[2px] border tracking-normal transition-colors no-print ${
+                            className={`inline-flex items-center gap-0.5 px-1 py-0 text-[9px] font-semibold rounded-[2px] border leading-tight transition-colors no-print ${
                               isSmsAlreadySent
                                 ? isDark
                                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 cursor-not-allowed'
@@ -1025,47 +971,41 @@ const TimesheetByDay = ({
                             }`}
                           >
                             {isSending ? (
-                              <ArrowPathIcon className="w-3 h-3 animate-spin" />
+                              <ArrowPathIcon className="w-2.5 h-2.5 animate-spin" />
                             ) : isSmsAlreadySent ? (
-                              <CheckIcon className="w-3 h-3" />
+                              <CheckIcon className="w-2.5 h-2.5" />
                             ) : (
-                              <PaperAirplaneIcon className="w-3 h-3" />
+                              <PaperAirplaneIcon className="w-2.5 h-2.5" />
                             )}
-                            <span>{isSmsAlreadySent ? 'ارسال شده' : 'پیامک'}</span>
+                            <span>{isSmsAlreadySent ? 'ارسال شد' : 'پیامک'}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => handleToggleSmsLogs(worker.worker_id, day.gregorian_date)}
-                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-[2px] border tracking-normal transition-colors no-print ${
+                            className={`inline-flex items-center gap-0.5 px-1 py-0 text-[9px] font-semibold rounded-[2px] border leading-tight transition-colors no-print ${
                               isDark
                                 ? 'border-sky-400/40 bg-sky-400/10 text-sky-300 hover:bg-sky-400/20'
                                 : 'border-sky-600/35 bg-sky-50 text-sky-800 hover:bg-sky-100'
                             }`}
                           >
-                            <MagnifyingGlassIcon className="w-3 h-3" />
+                            <MagnifyingGlassIcon className="w-2.5 h-2.5" />
                             <span>پیگیری</span>
                           </button>
                         </>
                       )}
+
+                      {worker.status === 'ABSENT' && isSmsOpen && (
+                        <AttendanceSmsMiniList
+                          logs={currentLogs}
+                          isLoading={isSmsLogsLoading}
+                          refreshingId={smsRefreshingId}
+                          onRefresh={(logId) =>
+                            handleRefreshAttendanceSms(logId, worker.worker_id, day.gregorian_date)
+                          }
+                        />
+                      )}
                     </div>
-
-                    <LeaveInlineDetails
-                      leaveRequests={worker.leave_requests}
-                      leaveStatus={worker.leave_status}
-                      isDark={isDark}
-                    />
-
-                    {worker.status === 'ABSENT' && isSmsOpen && (
-                      <AttendanceSmsMiniList
-                        logs={currentLogs}
-                        isLoading={isSmsLogsLoading}
-                        refreshingId={smsRefreshingId}
-                        onRefresh={(logId) =>
-                          handleRefreshAttendanceSms(logId, worker.worker_id, day.gregorian_date)
-                        }
-                      />
-                    )}
                   </td>
 
                   {Array.from({ length: maxAttCount }).map((_, idx) => {
@@ -1077,7 +1017,7 @@ const TimesheetByDay = ({
                       <React.Fragment key={`d-att-c-${idx}`}>
                         <td
                           dir="ltr"
-                          className={`px-2 py-2 border-e text-center align-middle tabular-nums whitespace-nowrap ${borderHairline}`}
+                          className={`px-1.5 py-1 border-e text-center align-middle tabular-nums whitespace-nowrap ${borderHairline}`}
                         >
                           {log?.time_in ? (
                             <span
@@ -1088,10 +1028,10 @@ const TimesheetByDay = ({
                               {toPersianDigits(log.time_in)}
                             </span>
                           ) : (
-                            <span className="opacity-30">-</span>
+                            <span className="opacity-25">-</span>
                           )}
                           {isLastCol && extraAttLogs.length > 0 && (
-                            <span className="block print:inline print:ms-0.5 text-[9px] print:text-[6.5px] text-sky-400 print:text-slate-700 mt-0.5 print:mt-0">
+                            <span className="ms-0.5 text-[8.5px] print:text-[6px] text-sky-400 print:text-slate-700">
                               +{toPersianDigits(extraAttLogs.length)}
                             </span>
                           )}
@@ -1099,7 +1039,7 @@ const TimesheetByDay = ({
 
                         <td
                           dir="ltr"
-                          className={`px-2 py-2 border-e text-center align-middle tabular-nums whitespace-nowrap ${borderHairline}`}
+                          className={`px-1.5 py-1 border-e text-center align-middle tabular-nums whitespace-nowrap ${borderHairline}`}
                         >
                           {log?.time_out ? (
                             <span
@@ -1109,13 +1049,13 @@ const TimesheetByDay = ({
                             >
                               {toPersianDigits(log.time_out)}
                               {nextDay && (
-                                <span className="text-[9px] print:text-[6.5px] ms-0.5 text-amber-400 print:text-slate-700">(+۱)</span>
+                                <span className="text-[8.5px] print:text-[6px] ms-0.5 text-amber-400 print:text-slate-700">(+۱)</span>
                               )}
                             </span>
                           ) : log?.time_in ? (
-                            <span className="text-[10px] print:text-[7px] text-amber-400 print:text-slate-800 font-semibold">باز</span>
+                            <span className="text-[9.5px] print:text-[6.5px] text-amber-400 print:text-slate-800 font-semibold">باز</span>
                           ) : (
-                            <span className="opacity-30">-</span>
+                            <span className="opacity-25">-</span>
                           )}
                         </td>
                       </React.Fragment>
@@ -1128,7 +1068,7 @@ const TimesheetByDay = ({
                       <React.Fragment key={`d-ot-c-${idx}`}>
                         <td
                           dir="ltr"
-                          className={`px-2 py-2 border-e text-center align-middle tabular-nums whitespace-nowrap ${borderHairline}`}
+                          className={`px-1.5 py-1 border-e text-center align-middle tabular-nums whitespace-nowrap ${borderHairline}`}
                         >
                           {ot?.time_in ? (
                             <span
@@ -1139,12 +1079,12 @@ const TimesheetByDay = ({
                               {toPersianDigits(ot.time_in)}
                             </span>
                           ) : (
-                            <span className="opacity-30">-</span>
+                            <span className="opacity-25">-</span>
                           )}
                         </td>
                         <td
                           dir="ltr"
-                          className={`px-2 py-2 border-e text-center align-middle tabular-nums whitespace-nowrap ${borderHairline}`}
+                          className={`px-1.5 py-1 border-e text-center align-middle tabular-nums whitespace-nowrap ${borderHairline}`}
                         >
                           {ot?.time_out ? (
                             <span
@@ -1155,7 +1095,7 @@ const TimesheetByDay = ({
                               {toPersianDigits(ot.time_out)}
                             </span>
                           ) : (
-                            <span className="opacity-30">-</span>
+                            <span className="opacity-25">-</span>
                           )}
                         </td>
                       </React.Fragment>
@@ -1164,12 +1104,12 @@ const TimesheetByDay = ({
 
                   <td
                     dir="ltr"
-                    className={`px-2 py-2 border-e text-center align-middle tabular-nums font-semibold whitespace-nowrap ${borderHairline} ${
+                    className={`px-1.5 py-1 border-e text-center align-middle tabular-nums font-semibold whitespace-nowrap ${borderHairline} ${
                       worker.calculated_overtime > 0
                         ? isDark
                           ? 'text-purple-300 print:text-slate-900'
                           : 'text-purple-700'
-                        : 'opacity-30'
+                        : 'opacity-25'
                     }`}
                   >
                     {worker.calculated_overtime > 0
@@ -1179,12 +1119,12 @@ const TimesheetByDay = ({
 
                   <td
                     dir="ltr"
-                    className={`px-2 py-2 border-e text-center align-middle tabular-nums font-bold whitespace-nowrap ${borderHairline} ${
+                    className={`px-1.5 py-1 border-e text-center align-middle tabular-nums font-bold whitespace-nowrap ${borderHairline} ${
                       worker.overtime_hours > 0
                         ? isDark
                           ? 'text-emerald-300 bg-emerald-500/5 print:bg-transparent print:text-slate-900'
                           : 'text-emerald-800 bg-emerald-50/45 print:bg-transparent'
-                        : 'opacity-30'
+                        : 'opacity-25'
                     }`}
                   >
                     {worker.overtime_hours > 0
@@ -1192,168 +1132,154 @@ const TimesheetByDay = ({
                       : '-'}
                   </td>
 
-                  <td className={`px-2 py-1.5 border-e align-middle ${borderHairline}`}>
-                    <div className="flex flex-col gap-1 print:gap-0.5">
-                      {overtimeLogs.length > 0 ? (
-                        overtimeLogs.map((log) => {
+                  <td className={`px-1.5 py-1 border-e align-middle whitespace-nowrap ${borderHairline}`}>
+                    {overtimeLogs.length > 0 ? (
+                      <div className="flex items-center gap-1">
+                        {overtimeLogs.map((log) => {
                           const approvalRecord = overtimeApprovals.find(
                             (oa) => oa.overtime_id === log.id
                           );
                           return (
-                            <ApprovalStepsMiniTable
+                            <ApprovalStepsCompactInline
                               key={log.id}
                               steps={approvalRecord ? approvalRecord.steps : []}
+                              isDark={isDark}
                             />
                           );
-                        })
-                      ) : (
-                        <span className="text-[10px] text-center block opacity-30">-</span>
-                      )}
-                    </div>
+                        })}
+                      </div>
+                    ) : (
+                      <span className="text-[9.5px] text-center block opacity-25">-</span>
+                    )}
                   </td>
 
                   <td
-                    className={`px-2 py-2 text-center align-middle border-e-2 print:border-e ${
+                    className={`px-1.5 py-1 text-center align-middle whitespace-nowrap border-e-2 print:border-e ${
                       isDark ? 'border-slate-400/30' : 'border-slate-900/25'
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-center gap-1 print:gap-0.5">
-                      <div
-                        className={`text-[11px] print:text-[7.5px] px-1.5 py-0.5 print:px-1 print:py-0 rounded-[2px] border print:border-0 inline-flex items-center gap-1 print:gap-0.5 ${
-                          isDark
-                            ? 'bg-tactical-canvas text-slate-100 border-slate-400/20 print:bg-transparent print:text-slate-900'
-                            : 'bg-white text-slate-900 border-slate-900/15 print:bg-transparent'
-                        }`}
-                      >
-                        <span className={`text-[9.5px] print:text-[7px] ${textSecondary}`}>کل:</span>
-                        <span dir="ltr" className="font-bold tabular-nums">
-                          {toPersianDigits(decimalHoursToHHMM(worker.hours_worked))}
-                        </span>
-                      </div>
+                    <div className="inline-flex items-center justify-center gap-1">
+                      <span dir="ltr" className={`font-bold tabular-nums ${textPrimary}`}>
+                        {toPersianDigits(decimalHoursToHHMM(worker.hours_worked))}
+                      </span>
 
                       {worker.night_hours > 0 && (
-                        <div
-                          className={`text-[9.5px] print:text-[7px] px-1.5 py-0.5 print:px-1 print:py-0 rounded-[2px] border print:border-0 inline-flex items-center gap-1 print:gap-0.5 ${
+                        <span
+                          className={`text-[9px] print:text-[6px] px-1 py-0 rounded-[2px] border print:border-0 tabular-nums ${
                             isDark
                               ? 'bg-indigo-500/15 text-indigo-300 border-indigo-400/35 print:bg-transparent print:text-slate-800'
                               : 'bg-indigo-50 text-indigo-800 border-indigo-600/30 print:bg-transparent'
                           }`}
                         >
-                          شب:
-                          <span dir="ltr" className="font-bold tabular-nums">
-                            {toPersianDigits(decimalHoursToHHMM(worker.night_hours))}
-                          </span>
-                        </div>
+                          شب <span dir="ltr" className="font-bold">{toPersianDigits(decimalHoursToHHMM(worker.night_hours))}</span>
+                        </span>
                       )}
 
                       {worker.friday_hours > 0 && (
-                        <div
-                          className={`text-[9.5px] print:text-[7px] px-1.5 py-0.5 print:px-1 print:py-0 rounded-[2px] border print:border-0 inline-flex items-center gap-1 print:gap-0.5 ${
+                        <span
+                          className={`text-[9px] print:text-[6px] px-1 py-0 rounded-[2px] border print:border-0 tabular-nums ${
                             isDark
                               ? 'bg-rose-500/15 text-rose-300 border-rose-400/35 print:bg-transparent print:text-slate-800'
                               : 'bg-rose-50 text-rose-800 border-rose-600/30 print:bg-transparent'
                           }`}
                         >
-                          جمعه:
-                          <span dir="ltr" className="font-bold tabular-nums">
-                            {toPersianDigits(decimalHoursToHHMM(worker.friday_hours))}
-                          </span>
-                        </div>
+                          جمعه <span dir="ltr" className="font-bold">{toPersianDigits(decimalHoursToHHMM(worker.friday_hours))}</span>
+                        </span>
                       )}
                     </div>
                   </td>
 
-                  <td className={`px-2 py-2 align-middle border-e ${borderHairline}`}>
+                  <td className={`px-1.5 py-1 align-middle border-e whitespace-nowrap ${borderHairline}`}>
                     {isRowGpsLoading ? (
-                      <span className="text-[10px] text-sky-400">در حال تحلیل...</span>
+                      <span className="text-[9.5px] text-sky-400">تحلیل...</span>
                     ) : (
                       <ComplianceCell stats={gps} isDark={isDark} />
                     )}
                   </td>
 
-                  <td className={`px-2 py-2 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
+                  <td className={`px-1.5 py-1 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
                     {isRowGpsLoading ? (
-                      <span className="text-[10px] text-sky-400">...</span>
+                      <span className="text-[9.5px] text-sky-400">...</span>
                     ) : gps && (gps.total_logs > 0 || gps.compliance) ? (
                       <span className={`font-bold ${isDark ? 'text-sky-300 print:text-slate-900' : 'text-sky-800'}`}>
                         {toPersianDigits(gps.distance_kilometers)}
                       </span>
                     ) : (
-                      <span className="opacity-30">-</span>
+                      <span className="opacity-25">-</span>
                     )}
                   </td>
 
-                  <td className={`px-2 py-2 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
+                  <td className={`px-1.5 py-1 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
                     {gps && (gps.total_logs > 0 || gps.compliance) ? (
                       <span className={`font-semibold ${textPrimary}`}>
                         {toPersianDigits(gps.total_logs)}
                       </span>
                     ) : (
-                      <span className="opacity-30">-</span>
+                      <span className="opacity-25">-</span>
                     )}
                   </td>
 
-                  <td className={`px-2 py-2 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
+                  <td className={`px-1.5 py-1 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
                     {gps && (gps.total_logs > 0 || gps.compliance) ? (
-                      <div className="leading-tight print:flex print:items-center print:justify-center print:gap-0.5">
-                        <div className={`font-bold ${isDark ? 'text-emerald-400 print:text-slate-900' : 'text-emerald-700'}`}>
+                      <span className="inline-flex items-center gap-0.5">
+                        <span className={`font-bold ${isDark ? 'text-emerald-400 print:text-slate-900' : 'text-emerald-700'}`}>
                           {toPersianDigits(gps.chart_data?.inside_project_percent ?? 0)}٪
-                        </div>
-                        <div className={`text-[9px] print:text-[6.5px] ${textSecondary}`}>
-                          {tb
+                        </span>
+                        <span className={`text-[8.5px] print:text-[6px] ${textSecondary}`}>
+                          ({tb
                             ? formatMinutesShort(
                                 (tb.inside_assigned_minutes || 0) +
                                   (tb.inside_other_projects_minutes || 0) +
                                   (tb.transit_minutes || 0)
                               )
-                            : `(${toPersianDigits(gps.raw_counts?.inside ?? 0)})`}
-                        </div>
+                            : toPersianDigits(gps.raw_counts?.inside ?? 0)})
+                        </span>
                         {(tb?.excused_outside_minutes || 0) > 0 && (
-                          <div className={`text-[9px] font-bold print:text-[6.5px] ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
-                            +{toPersianDigits(gps.chart_data?.excused_percent ?? 0)}٪ موجه
-                          </div>
+                          <span className={`text-[8.5px] font-bold print:text-[6px] ${isDark ? 'text-sky-300' : 'text-sky-700'}`}>
+                            +{toPersianDigits(gps.chart_data?.excused_percent ?? 0)}٪
+                          </span>
                         )}
-                      </div>
+                      </span>
                     ) : (
-                      <span className="opacity-30">-</span>
+                      <span className="opacity-25">-</span>
                     )}
                   </td>
 
-                  <td className={`px-2 py-2 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
+                  <td className={`px-1.5 py-1 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
                     {gps && (gps.total_logs > 0 || gps.compliance) ? (
-                      <div className="leading-tight print:flex print:items-center print:justify-center print:gap-0.5">
-                        <div className={`font-bold ${isDark ? 'text-amber-400 print:text-slate-900' : 'text-amber-700'}`}>
+                      <span className="inline-flex items-center gap-0.5">
+                        <span className={`font-bold ${isDark ? 'text-amber-400 print:text-slate-900' : 'text-amber-700'}`}>
                           {toPersianDigits(gps.chart_data?.outside_project_percent ?? 0)}٪
-                        </div>
-                        <div className={`text-[9px] print:text-[6.5px] ${textSecondary}`}>
-                          {tb
+                        </span>
+                        <span className={`text-[8.5px] print:text-[6px] ${textSecondary}`}>
+                          ({tb
                             ? formatMinutesShort(tb.unexplained_outside_minutes || 0)
-                            : `(${toPersianDigits(gps.raw_counts?.outside ?? 0)})`}
-                        </div>
-                      </div>
+                            : toPersianDigits(gps.raw_counts?.outside ?? 0)})
+                        </span>
+                      </span>
                     ) : (
-                      <span className="opacity-30">-</span>
+                      <span className="opacity-25">-</span>
                     )}
                   </td>
 
-                  <td className={`px-2 py-2 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
+                  <td className={`px-1.5 py-1 text-center align-middle tabular-nums border-e whitespace-nowrap ${borderHairline}`}>
                     {gps && (gps.total_logs > 0 || gps.compliance) ? (
-                      <div className="leading-tight print:flex print:items-center print:justify-center print:gap-0.5">
-                        <div className={`font-bold ${isDark ? 'text-red-400 print:text-slate-900' : 'text-red-700'}`}>
+                      <span className="inline-flex items-center gap-0.5">
+                        <span className={`font-bold ${isDark ? 'text-red-400 print:text-slate-900' : 'text-red-700'}`}>
                           {toPersianDigits(gps.chart_data?.gps_off_percent ?? 0)}٪
-                        </div>
-                        <div className={`text-[9px] print:text-[6.5px] ${textSecondary}`}>
-                          {tb
+                        </span>
+                        <span className={`text-[8.5px] print:text-[6px] ${textSecondary}`}>
+                          ({tb
                             ? formatMinutesShort(tb.gps_off_minutes || 0)
-                            : `(${toPersianDigits(gps.raw_counts?.off ?? 0)})`}
-                        </div>
-                      </div>
+                            : toPersianDigits(gps.raw_counts?.off ?? 0)})
+                        </span>
+                      </span>
                     ) : (
-                      <span className="opacity-30">-</span>
+                      <span className="opacity-25">-</span>
                     )}
                   </td>
 
-                  <td className="px-2 py-1.5 text-center align-middle">
+                  <td className="px-1 py-0.5 text-center align-middle">
                     <DailyGpsMiniDonut stats={gps} isDark={isDark} />
                   </td>
                 </tr>

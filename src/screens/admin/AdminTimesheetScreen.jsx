@@ -153,7 +153,7 @@ const AdminTimesheetScreen = () => {
     documentTitle: `${printDocPrefix}-${jalaliStartTitle}-تا-${jalaliEndTitle}`,
     onAfterPrint: () => setIsPrintMounting(false),
     pageStyle: `
-      @page { size: A4 landscape; margin: 5mm; }
+      @page { size: A4 landscape; margin: 4mm; }
       html, body {
         direction: rtl !important;
         text-align: right !important;
@@ -171,25 +171,24 @@ const AdminTimesheetScreen = () => {
       @media print {
         .no-print { display: none !important; }
         .print-row-avoid-break { break-inside: avoid; page-break-inside: avoid; }
-        .print-worker-card { break-inside: avoid; page-break-inside: avoid; margin-bottom: 6mm; }
 
         table.print-compact-table {
           width: 100% !important;
           border-collapse: collapse !important;
-          font-size: 7.5px !important;
-          line-height: 1.15 !important;
+          font-size: 6.8px !important;
+          line-height: 1.1 !important;
         }
         table.print-compact-table thead {
           display: table-header-group !important;
         }
         table.print-compact-table th {
-          padding: 2px 2.5px !important;
-          font-size: 7px !important;
-          line-height: 1.15 !important;
+          padding: 1.5px 2px !important;
+          font-size: 6.5px !important;
+          line-height: 1.1 !important;
           border: 0.5pt solid #94a3b8 !important;
         }
         table.print-compact-table td {
-          padding: 1.5px 2.5px !important;
+          padding: 1px 2px !important;
           border: 0.5pt solid #cbd5e1 !important;
           vertical-align: middle !important;
         }
@@ -197,20 +196,11 @@ const AdminTimesheetScreen = () => {
           border-bottom: 0.5pt solid #cbd5e1 !important;
         }
         table.print-compact-table tr.print-day-header td {
-          padding: 2px 5px !important;
-          font-size: 8px !important;
+          padding: 1.5px 4px !important;
+          font-size: 7.5px !important;
           background-color: #e2e8f0 !important;
-          border-top: 1pt solid #64748b !important;
-          border-bottom: 0.75pt solid #64748b !important;
-        }
-        table.print-mini-table {
-          font-size: 6.5px !important;
-          line-height: 1.1 !important;
-        }
-        table.print-mini-table th,
-        table.print-mini-table td {
-          padding: 0.5px 2px !important;
-          border: 0.5pt solid #cbd5e1 !important;
+          border-top: 0.8pt solid #64748b !important;
+          border-bottom: 0.6pt solid #64748b !important;
         }
       }
     `,
@@ -506,19 +496,19 @@ const AdminTimesheetScreen = () => {
   const textPrimary = isDark ? 'text-slate-100' : 'text-slate-900';
   const textSecondary = isDark ? 'text-slate-400' : 'text-slate-600';
 
-  const inputBase = `w-full h-9 px-2.5 rounded-[2px] border focus:outline-none text-xs font-semibold transition-colors tracking-normal ${
+  const inputBase = `w-full h-8 px-2 rounded-[2px] border focus:outline-none text-xs font-semibold transition-colors tracking-normal ${
     isDark
       ? 'bg-tactical-canvas text-slate-100 border-slate-400/25 placeholder-slate-500 focus:border-sky-400'
       : 'bg-slate-50 text-slate-900 border-slate-900/20 placeholder-slate-400 focus:border-sky-600'
   }`;
 
-  const dropdownPanelClass = `absolute end-0 mt-1.5 w-56 rounded-[2px] border shadow-lg z-40 py-1 ${
+  const dropdownPanelClass = `absolute end-0 mt-1 w-52 rounded-[2px] border shadow-lg z-40 py-1 ${
     isDark
       ? 'bg-tactical-surface2 border-slate-400/30 text-slate-100'
       : 'bg-white border-slate-900/20 text-slate-900'
   }`;
 
-  const dropdownItemClass = `w-full px-3 py-2 text-right text-xs font-semibold flex items-center justify-between gap-2 transition-colors tracking-normal ${
+  const dropdownItemClass = `w-full px-2.5 py-1.5 text-right text-xs font-semibold flex items-center justify-between gap-2 transition-colors tracking-normal ${
     isDark ? 'hover:bg-tactical-hover text-slate-200' : 'hover:bg-slate-100 text-slate-800'
   }`;
 
@@ -542,7 +532,7 @@ const AdminTimesheetScreen = () => {
           isDark ? 'bg-tactical-surface1/95' : 'bg-white/95'
         } backdrop-blur-sm no-print`}
       >
-        <div className="max-w-[1440px] mx-auto px-3 sm:px-5 h-10 flex items-center justify-between gap-3 text-[11px] tracking-normal">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-4 h-9 flex items-center justify-between gap-3 text-[11px] tracking-normal">
           <nav aria-label="مسیر صفحه" className="flex items-center gap-1.5 min-w-0 font-medium">
             <Link
               to="/"
@@ -566,36 +556,36 @@ const AdminTimesheetScreen = () => {
         </div>
       </div>
 
-      <div className="relative z-10 max-w-[1440px] mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-4">
+      <div className="relative z-10 max-w-[1600px] mx-auto px-3 sm:px-4 py-3 space-y-3">
         <section className="no-print" aria-label="تنظیمات و فیلترهای گزارش حضور">
           <div className={`relative border rounded-[2px] ${surfacePanel} ${borderHairline}`}>
             <CornerBrackets accent="cyan" isDark={isDark} />
 
             <div
-              className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${borderHairline} ${surfaceHeader}`}
+              className={`px-3.5 py-2 border-b flex flex-wrap items-center justify-between gap-2 ${borderHairline} ${surfaceHeader}`}
             >
               <div className="flex items-center gap-2">
                 <ClipboardDocumentCheckIcon
                   className={`w-4 h-4 ${isDark ? 'text-sky-400' : 'text-sky-700'}`}
                 />
-                <h1 className={`text-xs sm:text-sm font-bold tracking-normal ${textPrimary}`}>
+                <h1 className={`text-xs font-bold tracking-normal ${textPrimary}`}>
                   سامانه گزارش‌گیری یکپارچه حضور و غیاب، اضافه‌کاری و پایش مکانی
                 </h1>
               </div>
-              <span className={`text-[11px] font-medium tracking-normal ${textSecondary}`}>
+              <span className={`text-[10.5px] font-medium tracking-normal ${textSecondary}`}>
                 ذخیره خودکار فیلترها | چاپ فشرده A4 | خروجی اکسل
               </span>
             </div>
 
-            <div className="p-4 sm:p-5 flex flex-col lg:flex-row items-center lg:items-stretch justify-between gap-5">
+            <div className="p-3 sm:p-3.5 flex flex-col lg:flex-row items-center lg:items-stretch justify-between gap-4">
               <div className="flex items-center justify-center">
                 <PersianCalendarFrame startDate={startDate} endDate={endDate} />
               </div>
 
-              <div className="flex-1 w-full flex flex-col justify-between gap-4">
-                <div className="space-y-3.5">
+              <div className="flex-1 w-full flex flex-col justify-between gap-3">
+                <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className={`text-[11px] font-semibold me-1 tracking-normal ${textSecondary}`}>
+                    <span className={`text-[10.5px] font-semibold me-1 tracking-normal ${textSecondary}`}>
                       بازه سریع:
                     </span>
                     {[
@@ -614,7 +604,7 @@ const AdminTimesheetScreen = () => {
                         key={btn.label}
                         type="button"
                         onClick={btn.onClick}
-                        className={`h-7 px-2.5 rounded-[2px] border text-[11px] font-semibold tracking-normal transition-colors ${
+                        className={`h-6 px-2 rounded-[2px] border text-[10.5px] font-semibold tracking-normal transition-colors ${
                           isDark
                             ? 'bg-tactical-surface2 border-slate-400/20 text-slate-300 hover:border-sky-400/50 hover:text-sky-300'
                             : 'bg-slate-50 border-slate-900/15 text-slate-700 hover:border-sky-600/50 hover:text-sky-800'
@@ -625,7 +615,7 @@ const AdminTimesheetScreen = () => {
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5 items-end">
                     <div>
                       <JalaliDatePicker
                         name="start_date"
@@ -645,7 +635,7 @@ const AdminTimesheetScreen = () => {
                       />
                     </div>
                     <div>
-                      <label className={`text-[11px] mb-1 block font-semibold tracking-normal ${textSecondary}`}>
+                      <label className={`text-[10.5px] mb-1 block font-semibold tracking-normal ${textSecondary}`}>
                         شروع شب‌کاری
                       </label>
                       <input
@@ -656,7 +646,7 @@ const AdminTimesheetScreen = () => {
                       />
                     </div>
                     <div>
-                      <label className={`text-[11px] mb-1 block font-semibold tracking-normal ${textSecondary}`}>
+                      <label className={`text-[10.5px] mb-1 block font-semibold tracking-normal ${textSecondary}`}>
                         پایان شب‌کاری
                       </label>
                       <input
@@ -667,7 +657,7 @@ const AdminTimesheetScreen = () => {
                       />
                     </div>
                     <div>
-                      <label className={`text-[11px] mb-1 block font-semibold tracking-normal ${textSecondary}`}>
+                      <label className={`text-[10.5px] mb-1 block font-semibold tracking-normal ${textSecondary}`}>
                         پروژه
                       </label>
                       <select
@@ -687,7 +677,7 @@ const AdminTimesheetScreen = () => {
                       </select>
                     </div>
                     <div>
-                      <label className={`text-[11px] mb-1 block font-semibold tracking-normal ${textSecondary}`}>
+                      <label className={`text-[10.5px] mb-1 block font-semibold tracking-normal ${textSecondary}`}>
                         جستجوی پرسنل
                       </label>
                       <div className="relative">
@@ -699,20 +689,20 @@ const AdminTimesheetScreen = () => {
                             dispatch(setTimesheetFilters({ search: e.target.value }));
                           }}
                           placeholder="نام یا نام خانوادگی..."
-                          className={`${inputBase} pe-8`}
+                          className={`${inputBase} pe-7`}
                         />
-                        <MagnifyingGlassIcon className="w-3.5 h-3.5 absolute end-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                        <MagnifyingGlassIcon className="w-3.5 h-3.5 absolute end-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                       </div>
                     </div>
                   </div>
                 </div>
 
                 <div
-                  className={`pt-3 border-t ${borderHairline} flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3`}
+                  className={`pt-2.5 border-t ${borderHairline} flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5`}
                 >
                   {startDate && endDate && (
                     <div
-                      className={`text-xs flex flex-wrap items-center gap-2 tracking-normal ${textSecondary}`}
+                      className={`text-[11px] flex flex-wrap items-center gap-2 tracking-normal ${textSecondary}`}
                     >
                       <span>
                         بازه:{' '}
@@ -727,13 +717,13 @@ const AdminTimesheetScreen = () => {
                       </span>
                       <span className="opacity-40">|</span>
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[2px] border text-[11px] font-semibold tabular-nums ${
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] border text-[10px] font-semibold tabular-nums ${
                           isDark
                             ? 'bg-indigo-500/15 border-indigo-400/35 text-indigo-300'
                             : 'bg-indigo-50 border-indigo-600/30 text-indigo-800'
                         }`}
                       >
-                        <ClockIcon className="w-3.5 h-3.5" />
+                        <ClockIcon className="w-3 h-3" />
                         شب‌کاری: {toPersianDigits(nightStart)} تا {toPersianDigits(nightEnd)}
                       </span>
                     </div>
@@ -743,13 +733,13 @@ const AdminTimesheetScreen = () => {
                     type="button"
                     onClick={handleSearch}
                     disabled={!startDate || !endDate || loading}
-                    className={`h-10 px-6 rounded-[2px] font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 tracking-normal transition-colors disabled:opacity-50 shrink-0 ${
+                    className={`h-8 px-5 rounded-[2px] font-semibold text-xs inline-flex items-center justify-center gap-1.5 tracking-normal transition-colors disabled:opacity-50 shrink-0 ${
                       isDark
                         ? 'bg-sky-400 hover:bg-sky-300 text-slate-950'
                         : 'bg-sky-600 hover:bg-sky-700 text-white'
                     }`}
                   >
-                    <MagnifyingGlassIcon className="w-4 h-4 shrink-0" />
+                    <MagnifyingGlassIcon className="w-3.5 h-3.5 shrink-0" />
                     <span>{loading ? 'در حال دریافت اطلاعات...' : 'نمایش گزارش حضور'}</span>
                   </button>
                 </div>
@@ -760,13 +750,13 @@ const AdminTimesheetScreen = () => {
 
         {(error || dailyLocationError) && (
           <div
-            className={`p-3.5 rounded-[2px] border text-xs font-semibold flex items-center gap-2 tracking-normal no-print ${
+            className={`p-2.5 rounded-[2px] border text-xs font-semibold flex items-center gap-2 tracking-normal no-print ${
               isDark
                 ? 'bg-red-500/10 text-red-300 border-red-500/40'
                 : 'bg-red-50 text-red-700 border-red-600/35'
             }`}
           >
-            <ExclamationTriangleIcon className="w-5 h-5 shrink-0" />
+            <ExclamationTriangleIcon className="w-4 h-4 shrink-0" />
             <span>{error || dailyLocationError}</span>
           </div>
         )}
@@ -783,7 +773,7 @@ const AdminTimesheetScreen = () => {
                 style={{ backgroundSize: '200% 100%' }}
               />
             </div>
-            <div className="p-6 text-center text-xs font-semibold tracking-normal text-sky-400">
+            <div className="p-4 text-center text-xs font-semibold tracking-normal text-sky-400">
               در حال دریافت و محاسبه گزارش حضور و غیاب، لطفاً شکیبا باشید...
             </div>
           </div>
@@ -791,9 +781,9 @@ const AdminTimesheetScreen = () => {
 
         {!loading && meta && (
           <div
-            className={`p-3 rounded-[2px] border space-y-2.5 no-print ${surfacePanel} ${borderHairline}`}
+            className={`p-2 rounded-[2px] border space-y-2 no-print ${surfacePanel} ${borderHairline}`}
           >
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5">
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <div
                   className={`inline-flex rounded-[2px] p-0.5 border ${
@@ -805,7 +795,7 @@ const AdminTimesheetScreen = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('daily')}
-                    className={`h-8 px-3 rounded-[2px] text-xs font-bold inline-flex items-center gap-1.5 transition-colors tracking-normal ${
+                    className={`h-7 px-2.5 rounded-[2px] text-[11px] font-bold inline-flex items-center gap-1 transition-colors tracking-normal ${
                       activeTab === 'daily'
                         ? isDark
                           ? 'bg-sky-400 text-slate-950'
@@ -822,7 +812,7 @@ const AdminTimesheetScreen = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('worker')}
-                    className={`h-8 px-3 rounded-[2px] text-xs font-bold inline-flex items-center gap-1.5 transition-colors tracking-normal ${
+                    className={`h-7 px-2.5 rounded-[2px] text-[11px] font-bold inline-flex items-center gap-1 transition-colors tracking-normal ${
                       activeTab === 'worker'
                         ? isDark
                           ? 'bg-sky-400 text-slate-950'
@@ -841,35 +831,35 @@ const AdminTimesheetScreen = () => {
                   <button
                     type="button"
                     onClick={handleRunChunkedGps}
-                    className={`h-9 px-3.5 rounded-[2px] border text-xs font-semibold inline-flex items-center justify-center gap-1.5 tracking-normal transition-colors ${
+                    className={`h-8 px-3 rounded-[2px] border text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 tracking-normal transition-colors ${
                       isDark
                         ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300 hover:bg-emerald-500/25'
                         : 'bg-emerald-50 border-emerald-600/40 text-emerald-800 hover:bg-emerald-100'
                     }`}
                   >
-                    <SignalIcon className="w-4 h-4 shrink-0" />
+                    <SignalIcon className="w-3.5 h-3.5 shrink-0" />
                     <span>محاسبه تردد مکانی همه روزها</span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={handleCancelChunkedGps}
-                    className={`h-9 px-3.5 rounded-[2px] border text-xs font-semibold inline-flex items-center justify-center gap-1.5 tracking-normal transition-colors ${
+                    className={`h-8 px-3 rounded-[2px] border text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 tracking-normal transition-colors ${
                       isDark
                         ? 'bg-red-500/15 border-red-400/50 text-red-300 hover:bg-red-500/25'
                         : 'bg-red-50 border-red-600/40 text-red-700 hover:bg-red-100'
                     }`}
                   >
-                    <StopCircleIcon className="w-4 h-4 shrink-0" />
+                    <StopCircleIcon className="w-3.5 h-3.5 shrink-0" />
                     <span>توقف محاسبه مکانی</span>
                   </button>
                 )}
 
                 {gpsProgress.totalDays > 0 && (
                   <span
-                    className={`text-[11px] font-semibold tabular-nums inline-flex items-center gap-1.5 tracking-normal ${textSecondary}`}
+                    className={`text-[10.5px] font-semibold tabular-nums inline-flex items-center gap-1 tracking-normal ${textSecondary}`}
                   >
-                    {isBulkGpsRunning && <ArrowPathIcon className="w-3.5 h-3.5 animate-spin text-emerald-400" />}
+                    {isBulkGpsRunning && <ArrowPathIcon className="w-3 h-3 animate-spin text-emerald-400" />}
                     پیشرفت پایش مکانی: {toPersianDigits(gpsProgress.doneDays)} از{' '}
                     {toPersianDigits(gpsProgress.totalDays)} روز ({toPersianDigits(progressPercent)}٪)
                   </span>
@@ -881,15 +871,15 @@ const AdminTimesheetScreen = () => {
                   <button
                     type="button"
                     onClick={() => setOpenMenu((prev) => (prev === 'excel' ? null : 'excel'))}
-                    className={`w-full h-9 px-3.5 rounded-[2px] border text-xs font-semibold inline-flex items-center justify-center gap-1.5 tracking-normal transition-colors ${
+                    className={`w-full h-8 px-3 rounded-[2px] border text-[11px] font-semibold inline-flex items-center justify-center gap-1 tracking-normal transition-colors ${
                       isDark
                         ? 'bg-sky-400/15 border-sky-400/50 text-sky-300 hover:bg-sky-400/25'
                         : 'bg-emerald-600 border-emerald-700 text-white hover:bg-emerald-700'
                     }`}
                   >
-                    <ArrowDownTrayIcon className="w-4 h-4 shrink-0" />
+                    <ArrowDownTrayIcon className="w-3.5 h-3.5 shrink-0" />
                     <span>خروجی اکسل</span>
-                    <ChevronDownIcon className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                    <ChevronDownIcon className="w-3 h-3 shrink-0 opacity-80" />
                   </button>
 
                   {openMenu === 'excel' && (
@@ -937,15 +927,15 @@ const AdminTimesheetScreen = () => {
                   <button
                     type="button"
                     onClick={() => setOpenMenu((prev) => (prev === 'print' ? null : 'print'))}
-                    className={`w-full h-9 px-4 rounded-[2px] border text-xs font-semibold inline-flex items-center justify-center gap-1.5 tracking-normal transition-colors ${
+                    className={`w-full h-8 px-3.5 rounded-[2px] border text-[11px] font-semibold inline-flex items-center justify-center gap-1 tracking-normal transition-colors ${
                       isDark
                         ? 'bg-tactical-surface2 border-slate-400/25 text-slate-100 hover:border-sky-400/50 hover:bg-tactical-hover'
                         : 'bg-slate-800 border-slate-900 text-white hover:bg-slate-900'
                     }`}
                   >
-                    <PrinterIcon className="w-4 h-4 shrink-0" />
+                    <PrinterIcon className="w-3.5 h-3.5 shrink-0" />
                     <span>چاپ / PDF (A4)</span>
-                    <ChevronDownIcon className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                    <ChevronDownIcon className="w-3 h-3 shrink-0 opacity-80" />
                   </button>
 
                   {openMenu === 'print' && (
@@ -993,7 +983,7 @@ const AdminTimesheetScreen = () => {
 
             {gpsProgress.totalDays > 0 && (
               <div
-                className={`h-1.5 w-full rounded-[1px] overflow-hidden ${
+                className={`h-1 w-full rounded-[1px] overflow-hidden ${
                   isDark ? 'bg-tactical-canvas' : 'bg-slate-200'
                 }`}
               >
@@ -1007,12 +997,12 @@ const AdminTimesheetScreen = () => {
         )}
 
         {!loading && meta && (
-          <div ref={printRef} dir="rtl" lang="fa" className="pb-10 print:pb-0">
-            <div className="hidden print:flex items-center justify-between gap-3 mb-1.5 pb-1 border-b border-slate-800">
+          <div ref={printRef} dir="rtl" lang="fa" className="pb-8 print:pb-0">
+            <div className="hidden print:flex items-center justify-between gap-3 mb-1 pb-1 border-b border-slate-800">
               <div className="flex items-center gap-2">
-                <img src={logo} alt="آریو بنیان توس" className="h-7 w-auto object-contain" />
+                <img src={logo} alt="آریو بنیان توس" className="h-6 w-auto object-contain" />
                 <div className="leading-tight">
-                  <h2 className="text-[11px] font-bold text-slate-900">
+                  <h2 className="text-[10px] font-bold text-slate-900">
                     شرکت آریو بنیان توس —{' '}
                     {printMode === 'daily'
                       ? 'گزارش روزانه حضور و غیاب پرسنل'
@@ -1022,12 +1012,12 @@ const AdminTimesheetScreen = () => {
                       ? 'خلاصه کارنامه حضور و غیاب پرسنل'
                       : 'گزارش رسمی حضور و غیاب پرسنل'}
                   </h2>
-                  <p className="text-[8.5px] text-slate-700">
+                  <p className="text-[7.5px] text-slate-700">
                     پروژه: {selectedProjectName} | پرسنل: {toPersianDigits(workers.length)} نفر | شب‌کاری: {toPersianDigits(nightStart)} تا {toPersianDigits(nightEnd)}
                   </p>
                 </div>
               </div>
-              <div className="text-left text-[8.5px] text-slate-800 leading-tight tabular-nums">
+              <div className="text-left text-[7.5px] text-slate-800 leading-tight tabular-nums">
                 <div>
                   بازه: {toPersianDigits(formatJalaliDateLong(startDate))} ({toPersianDigits(formatJalaliNumeric(startDate))}) تا {toPersianDigits(formatJalaliDateLong(endDate))} ({toPersianDigits(formatJalaliNumeric(endDate))}) — {toPersianDigits(daysCount)} روز
                 </div>
@@ -1071,28 +1061,28 @@ const AdminTimesheetScreen = () => {
               </div>
             )}
 
-            <div className="hidden print:grid grid-cols-4 gap-4 mt-3 pt-2 border-t border-slate-400 text-center text-[8.5px] text-slate-800 print-row-avoid-break">
-              <div className="space-y-4">
+            <div className="hidden print:grid grid-cols-4 gap-4 mt-2 pt-1.5 border-t border-slate-400 text-center text-[7.5px] text-slate-800 print-row-avoid-break">
+              <div className="space-y-3">
                 <div className="font-bold">تنظیم‌کننده گزارش</div>
-                <div className="border-t border-dashed border-slate-400 pt-0.5 text-[7.5px]">
+                <div className="border-t border-dashed border-slate-400 pt-0.5 text-[6.5px]">
                   نام و امضا
                 </div>
               </div>
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <div className="font-bold">سرپرست کارگاه / پروژه</div>
-                <div className="border-t border-dashed border-slate-400 pt-0.5 text-[7.5px]">
+                <div className="border-t border-dashed border-slate-400 pt-0.5 text-[6.5px]">
                   نام و امضا
                 </div>
               </div>
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <div className="font-bold">امور اداری و منابع انسانی</div>
-                <div className="border-t border-dashed border-slate-400 pt-0.5 text-[7.5px]">
+                <div className="border-t border-dashed border-slate-400 pt-0.5 text-[6.5px]">
                   نام و امضا
                 </div>
               </div>
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <div className="font-bold">تایید مدیریت عامل</div>
-                <div className="border-t border-dashed border-slate-400 pt-0.5 text-[7.5px]">
+                <div className="border-t border-dashed border-slate-400 pt-0.5 text-[6.5px]">
                   مهر و امضا
                 </div>
               </div>
@@ -1102,14 +1092,14 @@ const AdminTimesheetScreen = () => {
 
         {!loading && !meta && (
           <div
-            className={`relative text-center py-12 px-4 border border-dashed rounded-[2px] transition-colors ${surfacePanel} ${borderHairline}`}
+            className={`relative text-center py-10 px-4 border border-dashed rounded-[2px] transition-colors ${surfacePanel} ${borderHairline}`}
           >
             <CornerBrackets accent="cyan" isDark={isDark} />
-            <CalendarDaysIcon className="w-10 h-10 mx-auto mb-3 opacity-30" />
-            <p className={`text-sm font-bold tracking-normal ${textPrimary}`}>
+            <CalendarDaysIcon className="w-9 h-9 mx-auto mb-2.5 opacity-30" />
+            <p className={`text-xs sm:text-sm font-bold tracking-normal ${textPrimary}`}>
               بازه زمانی و فیلترهای مورد نظر را انتخاب کرده و روی «نمایش گزارش حضور» کلیک نمایید.
             </p>
-            <p className={`text-xs mt-1 tracking-normal ${textSecondary}`}>
+            <p className={`text-[11px] mt-1 tracking-normal ${textSecondary}`}>
               جدول تفکیکی روزانه، نمای پرسنلی و کارنامه خلاصه پرسنل همراه با خروجی اکسل و PDF در دسترس هستند.
             </p>
           </div>
