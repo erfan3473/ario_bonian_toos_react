@@ -21,8 +21,10 @@ import {
     FaAlignLeft, FaAlignRight, FaArrowDown, FaExpand, FaCompress, FaLink,
     FaBuilding, FaUser, FaRegFileAlt, FaCheck, FaAngleDoubleDown,
     FaAngleDoubleUp, FaExclamationTriangle, FaLayerGroup,
-    FaCloudUploadAlt, FaFileImage, FaFileVideo, FaFileAudio, FaFileAlt
+    FaCloudUploadAlt, FaFileImage, FaFileVideo, FaFileAudio, FaFileAlt,
+    FaPenNib
 } from 'react-icons/fa';
+import NoteSketchModal from '../components/notebook/NoteSketchModal';
 
 import {
     fetchNotebooks, fetchNoteEntries, createNoteEntry, createNotebook,
@@ -1696,7 +1698,7 @@ const NotebookFormModal = ({
                                     value={notebook.id}
                                     className={isDark ? 'bg-gray-800 text-gray-100' : 'bg-white text-gray-900'}
                                 >
-                                    {`${' '.repeat(Math.min(depth, 5))}${depth > 0 ? '└ ' : ''}${notebook.title}`}
+                                    {`${'\u00A0\u00A0'.repeat(Math.min(depth, 5))}${depth > 0 ? '└ ' : ''}${notebook.title}`}
                                 </option>
                             ))}
                         </select>
@@ -2427,7 +2429,7 @@ const NoteBubble = memo(({
                                                 src={file.file}
                                                 alt="media"
                                                 loading="lazy"
-                                                className={`rounded-xl max-w-full max-h-60 sm:max-h-80 object-cover border shadow-sm ${isDark ? 'border-gray-700' : 'border-gray-200'}`}
+                                                className={`rounded-xl max-w-full max-h-60 sm:max-h-80 object-contain border shadow-sm ${isDark ? 'border-gray-700' : 'border-gray-200'}`}
                                             />
                                         ) : file.file_type === 'VIDEO' ? (
                                             <video
@@ -2542,6 +2544,9 @@ const NotebookScreen = () => {
     const [isSending, setIsSending] = useState(false);
 
     const [selectedFile, setSelectedFile] = useState(null);
+
+    const [isSketchOpen, setIsSketchOpen] = useState(false);
+
     const [selectedFilePreviewUrl, setSelectedFilePreviewUrl] = useState(null);
     const [showScrollBottom, setShowScrollBottom] = useState(false);
 
@@ -3330,7 +3335,34 @@ const NotebookScreen = () => {
             fileInputRef.current.value = '';
         }
     };
+    const handleAttachSketch = useCallback((file) => {
+        setSelectedFile(file);
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+        setIsSketchOpen(false);
+        notify('طرح به یادداشت پیوست شد.', 'success');
+    }, [notify]);
+    const handleSendSketchDirect = useCallback(async (file) => {
+        if (!activeNotebook || isSending) return false;
+        stopAllVoiceInputs();
+        setIsSending(true);
+        const formData = new FormData();
+        formData.append('content', '');
+        formData.append('file', file);
 
+        const action = await dispatch(createNoteEntry({ notebookId: activeNotebook.id, formData }));
+        setIsSending(false);
+        if (action.meta.requestStatus !== 'fulfilled') {
+            notify('خطا در ارسال طرح: ' + getErrorMessage(action.payload));
+            return false;
+        }
+        setSearchQuery('');
+        setIsSearchOpen(false);
+        setIsSketchOpen(false);
+        notify('طرح با موفقیت ارسال شد.', 'success');
+        return true;
+    }, [activeNotebook, isSending, dispatch, notify]);
     const isInputEmpty = !inputText.replace(/<[^>]*>/g, '').trim() && !selectedFile;
 
     const submitNote = () => {
@@ -4179,7 +4211,20 @@ const NotebookScreen = () => {
                                                             notebooks={notebooks}
                                                             currentNotebookId={activeNotebookId}
                                                             isDark={isDark}
-                                                        />
+                                                        />  
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setIsSketchOpen(true)}
+                                                            className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-colors flex items-center gap-1 text-[10px] sm:text-xs font-bold active:scale-95 ${
+                                                                isDark
+                                                                    ? 'bg-gray-800 text-gray-300 hover:bg-gray-700 hover:text-blue-400'
+                                                                    : 'bg-white text-gray-600 hover:bg-gray-100 hover:text-blue-600 border border-gray-200'
+                                                            }`}
+                                                            title="طراحی جزوه و فلوچارت"
+                                                        >
+                                                            <FaPenNib className="text-[11px] sm:text-xs" />
+                                                            <span className="hidden sm:inline">طراحی</span>
+                                                        </button>
 
                                                         <button
                                                             type="button"
@@ -4268,6 +4313,14 @@ const NotebookScreen = () => {
                 onConfirm={confirmState.onConfirm}
                 onCancel={() => setConfirmState((prev) => ({ ...prev, isOpen: false }))}
                 isDark={isDark}
+            />
+            <NoteSketchModal
+                isOpen={isSketchOpen}
+                onClose={() => setIsSketchOpen(false)}
+                onAttach={handleAttachSketch}
+                onSendDirect={handleSendSketchDirect}
+                isDark={isDark}
+                notebookTitle={activeNotebook?.title || ''}
             />
         </div>
     );
