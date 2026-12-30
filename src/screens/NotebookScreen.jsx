@@ -1378,7 +1378,7 @@ const NotebookLinkButton = ({ quillRef, notebooks, currentNotebookId, isDark, co
         ? createPortal(
             <div
                 dir="rtl"
-                className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm"
+                className="fixed inset-0 z-[1100] flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm"
                 onClick={() => {
                     setIsOpen(false);
                     setQuery('');
@@ -1585,7 +1585,7 @@ const NotebookFormModal = ({
     return createPortal(
         <div
             dir="rtl"
-            className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-black/55 backdrop-blur-sm"
+            className="fixed inset-0 z-[1110] flex items-center justify-center p-3 sm:p-4 bg-black/55 backdrop-blur-sm"
             onClick={onClose}
         >
             <form
@@ -1775,7 +1775,7 @@ const ConfirmModal = ({ isOpen, title, message, confirmLabel = 'حذف', onConfi
     return createPortal(
         <div
             dir="rtl"
-            className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
+            className="fixed inset-0 z-[1120] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
             onClick={onCancel}
         >
             <div
@@ -2544,9 +2544,7 @@ const NotebookScreen = () => {
     const [isSending, setIsSending] = useState(false);
 
     const [selectedFile, setSelectedFile] = useState(null);
-
     const [isSketchOpen, setIsSketchOpen] = useState(false);
-
     const [selectedFilePreviewUrl, setSelectedFilePreviewUrl] = useState(null);
     const [showScrollBottom, setShowScrollBottom] = useState(false);
 
@@ -3335,6 +3333,7 @@ const NotebookScreen = () => {
             fileInputRef.current.value = '';
         }
     };
+
     const handleAttachSketch = useCallback((file) => {
         setSelectedFile(file);
         if (fileInputRef.current) {
@@ -3343,6 +3342,7 @@ const NotebookScreen = () => {
         setIsSketchOpen(false);
         notify('طرح به یادداشت پیوست شد.', 'success');
     }, [notify]);
+
     const handleSendSketchDirect = useCallback(async (file) => {
         if (!activeNotebook || isSending) return false;
         stopAllVoiceInputs();
@@ -3363,6 +3363,7 @@ const NotebookScreen = () => {
         notify('طرح با موفقیت ارسال شد.', 'success');
         return true;
     }, [activeNotebook, isSending, dispatch, notify]);
+
     const isInputEmpty = !inputText.replace(/<[^>]*>/g, '').trim() && !selectedFile;
 
     const submitNote = () => {
@@ -3499,7 +3500,7 @@ const NotebookScreen = () => {
 
             {toast && (
                 <div
-                    className={`fixed top-4 left-1/2 -translate-x-1/2 z-[150] px-4 py-2 rounded-xl shadow-xl border text-xs font-bold flex items-center gap-2 backdrop-blur-md transition-all ${
+                    className={`fixed top-4 left-1/2 -translate-x-1/2 z-[1150] px-4 py-2 rounded-xl shadow-xl border text-xs font-bold flex items-center gap-2 backdrop-blur-md transition-all ${
                         toast.type === 'success'
                             ? isDark
                                 ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-300'
@@ -4211,7 +4212,8 @@ const NotebookScreen = () => {
                                                             notebooks={notebooks}
                                                             currentNotebookId={activeNotebookId}
                                                             isDark={isDark}
-                                                        />  
+                                                        />
+
                                                         <button
                                                             type="button"
                                                             onClick={() => setIsSketchOpen(true)}
@@ -4314,6 +4316,7 @@ const NotebookScreen = () => {
                 onCancel={() => setConfirmState((prev) => ({ ...prev, isOpen: false }))}
                 isDark={isDark}
             />
+
             <NoteSketchModal
                 isOpen={isSketchOpen}
                 onClose={() => setIsSketchOpen(false)}

@@ -66,6 +66,8 @@ const RTL_REGEX = /[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
 const EXPORT_SCALE = 2;
 const MAX_HISTORY = 60;
 
+const penPathCache = new WeakMap();
+
 const createId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
 const hasRtlChars = (text) => RTL_REGEX.test(text || '');
@@ -75,6 +77,29 @@ const getResolvedFont = () => {
         return 'Tahoma, sans-serif';
     }
     return getComputedStyle(document.body).fontFamily || 'Tahoma, sans-serif';
+};
+
+const buildPenPath = (pts) => {
+    const path = new Path2D();
+    if (pts.length === 0) return path;
+    path.moveTo(pts[0].x, pts[0].y);
+    if (pts.length === 2) {
+        path.lineTo(pts[1].x, pts[1].y);
+        return path;
+    }
+    if (pts.length > 2) {
+        const firstMidX = (pts[0].x + pts[1].x) / 2;
+        const firstMidY = (pts[0].y + pts[1].y) / 2;
+        path.lineTo(firstMidX, firstMidY);
+        for (let i = 1; i < pts.length - 1; i += 1) {
+            const midX = (pts[i].x + pts[i + 1].x) / 2;
+            const midY = (pts[i].y + pts[i + 1].y) / 2;
+            path.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+        }
+        const last = pts[pts.length - 1];
+        path.lineTo(last.x, last.y);
+    }
+    return path;
 };
 
 const roundedRectPath = (ctx, x, y, w, h, r) => {
@@ -92,13 +117,19 @@ const roundedRectPath = (ctx, x, y, w, h, r) => {
     ctx.closePath();
 };
 
-const distToSegment = (px, py, x1, y1, x2, y2) => {
+const distToSegmentSq = (px, py, x1, y1, x2, y2) => {
     const dx = x2 - x1;
     const dy = y2 - y1;
     const lenSq = dx * dx + dy * dy;
-    if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+    if (lenSq === 0) {
+        const ex = px - x1;
+        const ey = py - y1;
+        return ex * ex + ey * ey;
+    }
     const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
-    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    const cx = px - (x1 + t * dx);
+    const cy = py - (y1 + t * dy);
+    return cx * cx + cy * cy;
 };
 
 const applyShiftConstraint = (tool, x1, y1, x2, y2) => {
@@ -123,42 +154,70 @@ const applyShiftConstraint = (tool, x1, y1, x2, y2) => {
     };
 };
 
+const computeNonTextBounds = (el) => {
+    const pad = (el.strokeWidth || 3) / 2 + 5;
+    if (el.type === 'pen') {
+        const pts = el.points || [];
+        if (pts.length === 0) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+        let minX = pts[0].x;
+        let maxX = pts[0].x;
+        let minY = pts[0].y;
+        let maxY = pts[0].y;
+        for (let i = 1; i < pts.length; i += 1) {
+            const p = pts[i];
+            if (p.x < minX) minX = p.x;
+            if (p.x > maxX) maxX = p.x;
+            if (p.y < minY) minY = p.y;
+            if (p.y > maxY) maxY = p.y;
+        }
+        return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+    }
+    const minX = Math.min(el.x1, el.x2);
+    const maxX = Math.max(el.x1, el.x2);
+    const minY = Math.min(el.y1, el.y2);
+    const maxY = Math.max(el.y1, el.y2);
+    return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+};
+
 const drawBackground = (ctx, w, h, bgMode, gridMode) => {
     const preset = BG_PRESETS[bgMode] || BG_PRESETS.dark;
     ctx.save();
     ctx.fillStyle = preset.fill;
     ctx.fillRect(0, 0, w, h);
 
-    if (gridMode !== 'none') {
+    if (gridMode !== 'none' && typeof document !== 'undefined') {
         const step = 32;
-        if (gridMode === 'lines') {
-            ctx.strokeStyle = preset.grid;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            for (let x = step; x < w; x += step) {
-                ctx.moveTo(x + 0.5, 0);
-                ctx.lineTo(x + 0.5, h);
+        const tile = document.createElement('canvas');
+        tile.width = step;
+        tile.height = step;
+        const tctx = tile.getContext('2d');
+        if (tctx) {
+            if (gridMode === 'lines') {
+                tctx.strokeStyle = preset.grid;
+                tctx.lineWidth = 1;
+                tctx.beginPath();
+                tctx.moveTo(step - 0.5, 0);
+                tctx.lineTo(step - 0.5, step);
+                tctx.moveTo(0, step - 0.5);
+                tctx.lineTo(step, step - 0.5);
+                tctx.stroke();
+            } else if (gridMode === 'dots') {
+                tctx.fillStyle = preset.dot;
+                tctx.beginPath();
+                tctx.arc(step / 2, step / 2, 1.35, 0, Math.PI * 2);
+                tctx.fill();
             }
-            for (let y = step; y < h; y += step) {
-                ctx.moveTo(0, y + 0.5);
-                ctx.lineTo(w, y + 0.5);
-            }
-            ctx.stroke();
-        } else if (gridMode === 'dots') {
-            ctx.fillStyle = preset.dot;
-            for (let x = step; x < w; x += step) {
-                for (let y = step; y < h; y += step) {
-                    ctx.beginPath();
-                    ctx.arc(x, y, 1.35, 0, Math.PI * 2);
-                    ctx.fill();
-                }
+            const pattern = ctx.createPattern(tile, 'repeat');
+            if (pattern) {
+                ctx.fillStyle = pattern;
+                ctx.fillRect(0, 0, w, h);
             }
         }
     }
     ctx.restore();
 };
 
-const drawElement = (ctx, el, fontFamily) => {
+const drawElement = (ctx, el, fontFamily, usePathCache = true) => {
     ctx.save();
     ctx.strokeStyle = el.color;
     ctx.fillStyle = el.color;
@@ -175,16 +234,27 @@ const drawElement = (ctx, el, fontFamily) => {
             ctx.arc(pts[0].x, pts[0].y, (el.strokeWidth || 3) / 2, 0, Math.PI * 2);
             ctx.fill();
         } else if (pts.length > 1) {
-            ctx.beginPath();
-            ctx.moveTo(pts[0].x, pts[0].y);
-            for (let i = 1; i < pts.length - 1; i += 1) {
-                const midX = (pts[i].x + pts[i + 1].x) / 2;
-                const midY = (pts[i].y + pts[i + 1].y) / 2;
-                ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+            if (typeof Path2D !== 'undefined') {
+                let cached = usePathCache ? penPathCache.get(el) : null;
+                if (!cached) {
+                    cached = buildPenPath(pts);
+                    if (usePathCache) {
+                        penPathCache.set(el, cached);
+                    }
+                }
+                ctx.stroke(cached);
+            } else {
+                ctx.beginPath();
+                ctx.moveTo(pts[0].x, pts[0].y);
+                for (let i = 1; i < pts.length - 1; i += 1) {
+                    const midX = (pts[i].x + pts[i + 1].x) / 2;
+                    const midY = (pts[i].y + pts[i + 1].y) / 2;
+                    ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+                }
+                const last = pts[pts.length - 1];
+                ctx.lineTo(last.x, last.y);
+                ctx.stroke();
             }
-            const last = pts[pts.length - 1];
-            ctx.lineTo(last.x, last.y);
-            ctx.stroke();
         }
     } else if (el.type === 'line') {
         ctx.beginPath();
@@ -284,50 +354,31 @@ const drawElement = (ctx, el, fontFamily) => {
 };
 
 const getElementBounds = (el, ctx, fontFamily) => {
-    const pad = (el.strokeWidth || 3) / 2 + 5;
+    if (el.type !== 'text') {
+        if (el._bounds) return el._bounds;
+        const computed = computeNonTextBounds(el);
+        el._bounds = computed;
+        return computed;
+    }
 
-    if (el.type === 'pen') {
-        const pts = el.points || [];
-        if (pts.length === 0) return { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-        let minX = pts[0].x;
-        let maxX = pts[0].x;
-        let minY = pts[0].y;
-        let maxY = pts[0].y;
-        pts.forEach((p) => {
-            if (p.x < minX) minX = p.x;
-            if (p.x > maxX) maxX = p.x;
-            if (p.y < minY) minY = p.y;
-            if (p.y > maxY) maxY = p.y;
+    const fontSize = el.fontSize || 24;
+    const lineHeight = fontSize * 1.45;
+    const lines = (el.text || '').split('\n');
+    let maxW = 24;
+    if (ctx) {
+        ctx.save();
+        ctx.font = `600 ${fontSize}px ${fontFamily}`;
+        lines.forEach((line) => {
+            const w = ctx.measureText(line).width;
+            if (w > maxW) maxW = w;
         });
-        return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+        ctx.restore();
     }
-
-    if (el.type === 'text') {
-        const fontSize = el.fontSize || 24;
-        const lineHeight = fontSize * 1.45;
-        const lines = (el.text || '').split('\n');
-        let maxW = 24;
-        if (ctx) {
-            ctx.save();
-            ctx.font = `600 ${fontSize}px ${fontFamily}`;
-            lines.forEach((line) => {
-                const w = ctx.measureText(line).width;
-                if (w > maxW) maxW = w;
-            });
-            ctx.restore();
-        }
-        const totalH = Math.max(lineHeight, lines.length * lineHeight);
-        const align = el.align || (hasRtlChars(el.text) ? 'right' : 'left');
-        const minX = align === 'right' ? el.x - maxW : el.x;
-        const maxX = align === 'right' ? el.x : el.x + maxW;
-        return { minX: minX - 6, minY: el.y - 4, maxX: maxX + 6, maxY: el.y + totalH + 4 };
-    }
-
-    const minX = Math.min(el.x1, el.x2);
-    const maxX = Math.max(el.x1, el.x2);
-    const minY = Math.min(el.y1, el.y2);
-    const maxY = Math.max(el.y1, el.y2);
-    return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+    const totalH = Math.max(lineHeight, lines.length * lineHeight);
+    const align = el.align || (hasRtlChars(el.text) ? 'right' : 'left');
+    const minX = align === 'right' ? el.x - maxW : el.x;
+    const maxX = align === 'right' ? el.x : el.x + maxW;
+    return { minX: minX - 6, minY: el.y - 4, maxX: maxX + 6, maxY: el.y + totalH + 4 };
 };
 
 const drawSelectionBox = (ctx, bounds) => {
@@ -361,14 +412,27 @@ const drawSelectionBox = (ctx, bounds) => {
 
 const hitTestElement = (px, py, el, ctx, fontFamily, allowInterior) => {
     const tol = Math.max(10, (el.strokeWidth || 3) + 6);
+    const tolSq = tol * tol;
+
+    if (el.type === 'text') {
+        const b = getElementBounds(el, ctx, fontFamily);
+        return px >= b.minX && px <= b.maxX && py >= b.minY && py <= b.maxY;
+    }
+
+    const b = getElementBounds(el, ctx, fontFamily);
+    if (px < b.minX - tol || px > b.maxX + tol || py < b.minY - tol || py > b.maxY + tol) {
+        return false;
+    }
 
     if (el.type === 'pen') {
         const pts = el.points || [];
         if (pts.length === 1) {
-            return Math.hypot(px - pts[0].x, py - pts[0].y) <= tol;
+            const dx = px - pts[0].x;
+            const dy = py - pts[0].y;
+            return dx * dx + dy * dy <= tolSq;
         }
         for (let i = 0; i < pts.length - 1; i += 1) {
-            if (distToSegment(px, py, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= tol) {
+            if (distToSegmentSq(px, py, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y) <= tolSq) {
                 return true;
             }
         }
@@ -376,12 +440,7 @@ const hitTestElement = (px, py, el, ctx, fontFamily, allowInterior) => {
     }
 
     if (el.type === 'line' || el.type === 'arrow') {
-        return distToSegment(px, py, el.x1, el.y1, el.x2, el.y2) <= tol;
-    }
-
-    if (el.type === 'text') {
-        const b = getElementBounds(el, ctx, fontFamily);
-        return px >= b.minX && px <= b.maxX && py >= b.minY && py <= b.maxY;
+        return distToSegmentSq(px, py, el.x1, el.y1, el.x2, el.y2) <= tolSq;
     }
 
     if (el.type === 'rect') {
@@ -390,10 +449,10 @@ const hitTestElement = (px, py, el, ctx, fontFamily, allowInterior) => {
         const minY = Math.min(el.y1, el.y2);
         const maxY = Math.max(el.y1, el.y2);
         const onEdge =
-            distToSegment(px, py, minX, minY, maxX, minY) <= tol ||
-            distToSegment(px, py, maxX, minY, maxX, maxY) <= tol ||
-            distToSegment(px, py, maxX, maxY, minX, maxY) <= tol ||
-            distToSegment(px, py, minX, maxY, minX, minY) <= tol;
+            distToSegmentSq(px, py, minX, minY, maxX, minY) <= tolSq ||
+            distToSegmentSq(px, py, maxX, minY, maxX, maxY) <= tolSq ||
+            distToSegmentSq(px, py, maxX, maxY, minX, maxY) <= tolSq ||
+            distToSegmentSq(px, py, minX, maxY, minX, minY) <= tolSq;
         if (onEdge) return true;
         if (el.filled || allowInterior) {
             return px >= minX && px <= maxX && py >= minY && py <= maxY;
@@ -406,15 +465,19 @@ const hitTestElement = (px, py, el, ctx, fontFamily, allowInterior) => {
         const cy = (el.y1 + el.y2) / 2;
         const rx = Math.max(1, Math.abs(el.x2 - el.x1) / 2);
         const ry = Math.max(1, Math.abs(el.y2 - el.y1) / 2);
-        const top = [cx, cy - ry];
-        const right = [cx + rx, cy];
-        const bottom = [cx, cy + ry];
-        const left = [cx - rx, cy];
+        const topX = cx;
+        const topY = cy - ry;
+        const rightX = cx + rx;
+        const rightY = cy;
+        const bottomX = cx;
+        const bottomY = cy + ry;
+        const leftX = cx - rx;
+        const leftY = cy;
         const onEdge =
-            distToSegment(px, py, top[0], top[1], right[0], right[1]) <= tol ||
-            distToSegment(px, py, right[0], right[1], bottom[0], bottom[1]) <= tol ||
-            distToSegment(px, py, bottom[0], bottom[1], left[0], left[1]) <= tol ||
-            distToSegment(px, py, left[0], left[1], top[0], top[1]) <= tol;
+            distToSegmentSq(px, py, topX, topY, rightX, rightY) <= tolSq ||
+            distToSegmentSq(px, py, rightX, rightY, bottomX, bottomY) <= tolSq ||
+            distToSegmentSq(px, py, bottomX, bottomY, leftX, leftY) <= tolSq ||
+            distToSegmentSq(px, py, leftX, leftY, topX, topY) <= tolSq;
         if (onEdge) return true;
         if (el.filled || allowInterior) {
             return Math.abs(px - cx) / rx + Math.abs(py - cy) / ry <= 1.05;
@@ -427,19 +490,19 @@ const hitTestElement = (px, py, el, ctx, fontFamily, allowInterior) => {
         const cy = (el.y1 + el.y2) / 2;
         const rx = Math.max(1, Math.abs(el.x2 - el.x1) / 2);
         const ry = Math.max(1, Math.abs(el.y2 - el.y1) / 2);
-        const steps = 28;
+        const steps = 24;
         for (let i = 0; i < steps; i += 1) {
             const a1 = (i / steps) * Math.PI * 2;
             const a2 = ((i + 1) / steps) * Math.PI * 2;
             if (
-                distToSegment(
+                distToSegmentSq(
                     px,
                     py,
                     cx + rx * Math.cos(a1),
                     cy + ry * Math.sin(a1),
                     cx + rx * Math.cos(a2),
                     cy + ry * Math.sin(a2)
-                ) <= tol
+                ) <= tolSq
             ) {
                 return true;
             }
@@ -453,16 +516,20 @@ const hitTestElement = (px, py, el, ctx, fontFamily, allowInterior) => {
     return false;
 };
 
-const findHitElement = (list, px, py, ctx, fontFamily, { allowInterior = true } = {}) => {
+const findHitElement = (list, px, py, ctx, fontFamily, { allowInterior = true, ignoreIds = null } = {}) => {
     for (let i = list.length - 1; i >= 0; i -= 1) {
-        if (hitTestElement(px, py, list[i], ctx, fontFamily, false)) {
-            return list[i];
+        const el = list[i];
+        if (ignoreIds && ignoreIds.has(el.id)) continue;
+        if (hitTestElement(px, py, el, ctx, fontFamily, false)) {
+            return el;
         }
     }
     if (allowInterior) {
         for (let i = list.length - 1; i >= 0; i -= 1) {
-            if (hitTestElement(px, py, list[i], ctx, fontFamily, true)) {
-                return list[i];
+            const el = list[i];
+            if (ignoreIds && ignoreIds.has(el.id)) continue;
+            if (hitTestElement(px, py, el, ctx, fontFamily, true)) {
+                return el;
             }
         }
     }
@@ -470,22 +537,35 @@ const findHitElement = (list, px, py, ctx, fontFamily, { allowInterior = true } 
 };
 
 const moveElement = (el, dx, dy) => {
+    const shiftedBounds = el._bounds
+        ? {
+            minX: el._bounds.minX + dx,
+            minY: el._bounds.minY + dy,
+            maxX: el._bounds.maxX + dx,
+            maxY: el._bounds.maxY + dy
+        }
+        : undefined;
+
     if (el.type === 'pen') {
-        return {
+        const moved = {
             ...el,
             points: (el.points || []).map((p) => ({ x: p.x + dx, y: p.y + dy }))
         };
+        if (shiftedBounds) moved._bounds = shiftedBounds;
+        return moved;
     }
     if (el.type === 'text') {
         return { ...el, x: el.x + dx, y: el.y + dy };
     }
-    return {
+    const moved = {
         ...el,
         x1: el.x1 + dx,
         y1: el.y1 + dy,
         x2: el.x2 + dx,
         y2: el.y2 + dy
     };
+    if (shiftedBounds) moved._bounds = shiftedBounds;
+    return moved;
 };
 
 const SvgIcon = ({ children }) => (
@@ -536,27 +616,232 @@ const NoteSketchModal = ({
 
     const [historyState, setHistoryState] = useState({ stack: [[]], index: 0 });
     const [selectedId, setSelectedId] = useState(null);
-    const [liveElements, setLiveElements] = useState(null);
     const [textDraft, setTextDraft] = useState(null);
     const [isExporting, setIsExporting] = useState(false);
     const [confirmDiscard, setConfirmDiscard] = useState(false);
     const [displaySize, setDisplaySize] = useState({ w: 800, h: 480 });
 
-    const canvasRef = useRef(null);
+    const staticCanvasRef = useRef(null);
+    const activeCanvasRef = useRef(null);
+    const staticCtxRef = useRef(null);
+    const activeCtxRef = useRef(null);
+    const bgCacheCanvasRef = useRef(null);
     const stageRef = useRef(null);
     const textAreaRef = useRef(null);
     const textDraftRef = useRef(null);
     const pointerActionRef = useRef(null);
+    const skipStaticRedrawListRef = useRef(null);
+    const rafIdRef = useRef(null);
+    const backingSizeRef = useRef({ w: 1200, h: 720, scaleX: 1, scaleY: 1 });
     const fontFamilyRef = useRef('Tahoma, sans-serif');
     const wasOpenRef = useRef(false);
 
     const canvasPreset = CANVAS_PRESETS.find((p) => p.key === presetKey) || CANVAS_PRESETS[0];
     const committedElements = historyState.stack[historyState.index];
-    const renderedElements = liveElements || committedElements;
     const canUndo = historyState.index > 0;
     const canRedo = historyState.index < historyState.stack.length - 1;
 
+    const committedElementsRef = useRef(committedElements);
+    const selectedIdRef = useRef(selectedId);
+    const toolRef = useRef(tool);
+    const presetRef = useRef(canvasPreset);
+
     textDraftRef.current = textDraft;
+    committedElementsRef.current = committedElements;
+    selectedIdRef.current = selectedId;
+    toolRef.current = tool;
+    presetRef.current = canvasPreset;
+
+    const getStaticCtx = useCallback(() => {
+        const canvas = staticCanvasRef.current;
+        if (!canvas) return null;
+        if (!staticCtxRef.current || staticCtxRef.current.canvas !== canvas) {
+            staticCtxRef.current = canvas.getContext('2d', { alpha: false });
+        }
+        return staticCtxRef.current;
+    }, []);
+
+    const getActiveCtx = useCallback(() => {
+        const canvas = activeCanvasRef.current;
+        if (!canvas) return null;
+        if (!activeCtxRef.current || activeCtxRef.current.canvas !== canvas) {
+            activeCtxRef.current = canvas.getContext('2d');
+        }
+        return activeCtxRef.current;
+    }, []);
+
+    const syncBackingSizes = useCallback(() => {
+        const { w: bw, h: bh } = backingSizeRef.current;
+        if (staticCanvasRef.current) {
+            if (staticCanvasRef.current.width !== bw || staticCanvasRef.current.height !== bh) {
+                staticCanvasRef.current.width = bw;
+                staticCanvasRef.current.height = bh;
+            }
+        }
+        if (activeCanvasRef.current) {
+            if (activeCanvasRef.current.width !== bw || activeCanvasRef.current.height !== bh) {
+                activeCanvasRef.current.width = bw;
+                activeCanvasRef.current.height = bh;
+            }
+        }
+    }, []);
+
+    const clearActiveLayer = useCallback(() => {
+        const activeCanvas = activeCanvasRef.current;
+        const ctx = getActiveCtx();
+        if (!activeCanvas || !ctx) return;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, activeCanvas.width, activeCanvas.height);
+    }, [getActiveCtx]);
+
+    const renderStaticLayer = useCallback((extraExcludedIds = null) => {
+        syncBackingSizes();
+        const staticCanvas = staticCanvasRef.current;
+        const ctx = getStaticCtx();
+        if (!staticCanvas || !ctx) return;
+
+        const { scaleX, scaleY } = backingSizeRef.current;
+        const { w, h } = presetRef.current;
+        const bgCanvas = bgCacheCanvasRef.current;
+
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (bgCanvas && bgCanvas.width === staticCanvas.width && bgCanvas.height === staticCanvas.height) {
+            ctx.drawImage(bgCanvas, 0, 0);
+        } else {
+            ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+            drawBackground(ctx, w, h, bgMode, gridMode);
+        }
+
+        ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+        const editingId = textDraftRef.current?.editingId || null;
+        const list = committedElementsRef.current;
+        const fontFamily = fontFamilyRef.current;
+
+        for (let i = 0; i < list.length; i += 1) {
+            const el = list[i];
+            if (editingId && el.id === editingId) continue;
+            if (extraExcludedIds && extraExcludedIds.has(el.id)) continue;
+            drawElement(ctx, el, fontFamily, true);
+        }
+    }, [bgMode, gridMode, syncBackingSizes, getStaticCtx]);
+
+    const appendToStaticLayer = useCallback((el) => {
+        const ctx = getStaticCtx();
+        if (!ctx) return;
+        const { scaleX, scaleY } = backingSizeRef.current;
+        ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+        drawElement(ctx, el, fontFamilyRef.current, true);
+    }, [getStaticCtx]);
+
+    const flushIncrementalPen = useCallback((action) => {
+        const ctx = getActiveCtx();
+        if (!ctx) return;
+        const el = action.element;
+        const pts = el.points;
+        if (pts.length === 0) return;
+
+        const { scaleX, scaleY } = backingSizeRef.current;
+        ctx.save();
+        ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+        ctx.strokeStyle = el.color;
+        ctx.fillStyle = el.color;
+        ctx.lineWidth = el.strokeWidth || 3;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.setLineDash([]);
+
+        if (action.drawnIndex === 0) {
+            ctx.beginPath();
+            ctx.arc(pts[0].x, pts[0].y, (el.strokeWidth || 3) / 2, 0, Math.PI * 2);
+            ctx.fill();
+            action.drawnIndex = 1;
+            action.lastMid = pts[0];
+        }
+
+        if (action.drawnIndex < pts.length) {
+            ctx.beginPath();
+            while (action.drawnIndex < pts.length) {
+                const idx = action.drawnIndex;
+                if (idx === 1) {
+                    const midX = (pts[0].x + pts[1].x) / 2;
+                    const midY = (pts[0].y + pts[1].y) / 2;
+                    ctx.moveTo(pts[0].x, pts[0].y);
+                    ctx.lineTo(midX, midY);
+                    action.lastMid = { x: midX, y: midY };
+                } else {
+                    const ctrl = pts[idx - 1];
+                    const curr = pts[idx];
+                    const midX = (ctrl.x + curr.x) / 2;
+                    const midY = (ctrl.y + curr.y) / 2;
+                    ctx.moveTo(action.lastMid.x, action.lastMid.y);
+                    ctx.quadraticCurveTo(ctrl.x, ctrl.y, midX, midY);
+                    action.lastMid = { x: midX, y: midY };
+                }
+                action.drawnIndex += 1;
+            }
+            ctx.stroke();
+        }
+        ctx.restore();
+    }, [getActiveCtx]);
+
+    const renderActiveLayer = useCallback(() => {
+        const action = pointerActionRef.current;
+
+        if (action?.mode === 'draw' && action.incremental) {
+            flushIncrementalPen(action);
+            return;
+        }
+
+        syncBackingSizes();
+        const activeCanvas = activeCanvasRef.current;
+        const ctx = getActiveCtx();
+        if (!activeCanvas || !ctx) return;
+
+        const { scaleX, scaleY } = backingSizeRef.current;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, activeCanvas.width, activeCanvas.height);
+        ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+
+        const fontFamily = fontFamilyRef.current;
+
+        if (action?.mode === 'draw' && action.element) {
+            drawElement(ctx, action.element, fontFamily, false);
+            return;
+        }
+
+        if (action?.mode === 'move' && action.moved && action.lastUpdated) {
+            drawElement(ctx, action.lastUpdated, fontFamily, false);
+            drawSelectionBox(ctx, getElementBounds(action.lastUpdated, ctx, fontFamily));
+            return;
+        }
+
+        if (selectedIdRef.current && toolRef.current === 'select') {
+            const editingId = textDraftRef.current?.editingId || null;
+            if (selectedIdRef.current !== editingId) {
+                const sel = committedElementsRef.current.find((el) => el.id === selectedIdRef.current);
+                if (sel) {
+                    drawSelectionBox(ctx, getElementBounds(sel, ctx, fontFamily));
+                }
+            }
+        }
+    }, [syncBackingSizes, getActiveCtx, flushIncrementalPen]);
+
+    const scheduleActiveRender = useCallback(() => {
+        if (rafIdRef.current !== null) return;
+        rafIdRef.current = window.requestAnimationFrame(() => {
+            rafIdRef.current = null;
+            renderActiveLayer();
+        });
+    }, [renderActiveLayer]);
+
+    const cancelPendingFrame = useCallback(() => {
+        if (rafIdRef.current !== null) {
+            window.cancelAnimationFrame(rafIdRef.current);
+            rafIdRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => () => cancelPendingFrame(), [cancelPendingFrame]);
 
     useEffect(() => {
         if (isOpen && !wasOpenRef.current) {
@@ -573,14 +858,17 @@ const NoteSketchModal = ({
             setFilled(false);
             setHistoryState({ stack: [[]], index: 0 });
             setSelectedId(null);
-            setLiveElements(null);
             setTextDraft(null);
             setIsExporting(false);
             setConfirmDiscard(false);
             pointerActionRef.current = null;
+            skipStaticRedrawListRef.current = null;
+            staticCtxRef.current = null;
+            activeCtxRef.current = null;
+            cancelPendingFrame();
         }
         wasOpenRef.current = isOpen;
-    }, [isOpen, isDark]);
+    }, [isOpen, isDark, cancelPendingFrame]);
 
     useEffect(() => {
         if (!isOpen) return undefined;
@@ -597,7 +885,9 @@ const NoteSketchModal = ({
                 h = availH;
                 w = h * ratio;
             }
-            setDisplaySize({ w: Math.floor(w), h: Math.floor(h) });
+            const nextW = Math.floor(w);
+            const nextH = Math.floor(h);
+            setDisplaySize((prev) => (prev.w === nextW && prev.h === nextH ? prev : { w: nextW, h: nextH }));
         };
 
         updateFit();
@@ -611,32 +901,50 @@ const NoteSketchModal = ({
     }, [isOpen, canvasPreset.w, canvasPreset.h]);
 
     useEffect(() => {
-        if (!isOpen) return;
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-
+        if (!isOpen || typeof document === 'undefined') return;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.round(canvasPreset.w * dpr);
-        canvas.height = Math.round(canvasPreset.h * dpr);
+        const maxW = canvasPreset.w * EXPORT_SCALE;
+        const maxH = canvasPreset.h * EXPORT_SCALE;
+        const targetW = Math.max(240, Math.min(maxW, Math.round(displaySize.w * dpr)));
+        const targetH = Math.max(240, Math.min(maxH, Math.round(displaySize.h * dpr)));
+        const scaleX = targetW / canvasPreset.w;
+        const scaleY = targetH / canvasPreset.h;
 
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
+        backingSizeRef.current = { w: targetW, h: targetH, scaleX, scaleY };
 
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawBackground(ctx, canvasPreset.w, canvasPreset.h, bgMode, gridMode);
-
-        renderedElements.forEach((el) => {
-            if (textDraft && textDraft.editingId && el.id === textDraft.editingId) return;
-            drawElement(ctx, el, fontFamilyRef.current);
-        });
-
-        if (selectedId && tool === 'select') {
-            const sel = renderedElements.find((el) => el.id === selectedId);
-            if (sel) {
-                drawSelectionBox(ctx, getElementBounds(sel, ctx, fontFamilyRef.current));
-            }
+        if (!bgCacheCanvasRef.current) {
+            bgCacheCanvasRef.current = document.createElement('canvas');
         }
-    }, [isOpen, canvasPreset.w, canvasPreset.h, bgMode, gridMode, renderedElements, selectedId, tool, textDraft]);
+        const bgCanvas = bgCacheCanvasRef.current;
+        if (bgCanvas.width !== targetW || bgCanvas.height !== targetH) {
+            bgCanvas.width = targetW;
+            bgCanvas.height = targetH;
+        }
+        const bgCtx = bgCanvas.getContext('2d', { alpha: false });
+        if (bgCtx) {
+            bgCtx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+            drawBackground(bgCtx, canvasPreset.w, canvasPreset.h, bgMode, gridMode);
+        }
+
+        skipStaticRedrawListRef.current = null;
+        renderStaticLayer();
+        renderActiveLayer();
+    }, [isOpen, canvasPreset.w, canvasPreset.h, displaySize.w, displaySize.h, bgMode, gridMode, renderStaticLayer, renderActiveLayer]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        if (skipStaticRedrawListRef.current === committedElements) {
+            skipStaticRedrawListRef.current = null;
+            return;
+        }
+        renderStaticLayer();
+        renderActiveLayer();
+    }, [isOpen, committedElements, textDraft?.editingId, renderStaticLayer, renderActiveLayer]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        renderActiveLayer();
+    }, [isOpen, selectedId, tool, renderActiveLayer]);
 
     const commitElements = useCallback((nextElements) => {
         setHistoryState((prev) => {
@@ -653,20 +961,24 @@ const NoteSketchModal = ({
     }, []);
 
     const handleUndo = useCallback(() => {
+        pointerActionRef.current = null;
+        skipStaticRedrawListRef.current = null;
+        cancelPendingFrame();
         setTextDraft(null);
-        setLiveElements(null);
         setHistoryState((prev) => (prev.index > 0 ? { ...prev, index: prev.index - 1 } : prev));
-    }, []);
+    }, [cancelPendingFrame]);
 
     const handleRedo = useCallback(() => {
+        pointerActionRef.current = null;
+        skipStaticRedrawListRef.current = null;
+        cancelPendingFrame();
         setTextDraft(null);
-        setLiveElements(null);
         setHistoryState((prev) => (prev.index < prev.stack.length - 1 ? { ...prev, index: prev.index + 1 } : prev));
-    }, []);
+    }, [cancelPendingFrame]);
 
     const commitTextDraft = useCallback(() => {
         const draft = textDraftRef.current;
-        if (!draft) return committedElements;
+        if (!draft) return committedElementsRef.current;
         textDraftRef.current = null;
         setTextDraft(null);
 
@@ -674,12 +986,12 @@ const NoteSketchModal = ({
         const trimmed = raw.replace(/\s+$/, '');
         if (!trimmed) {
             if (draft.editingId) {
-                const without = committedElements.filter((el) => el.id !== draft.editingId);
+                const without = committedElementsRef.current.filter((el) => el.id !== draft.editingId);
                 commitElements(without);
-                if (selectedId === draft.editingId) setSelectedId(null);
+                if (selectedIdRef.current === draft.editingId) setSelectedId(null);
                 return without;
             }
-            return committedElements;
+            return committedElementsRef.current;
         }
 
         const align = hasRtlChars(trimmed) ? 'right' : 'left';
@@ -695,29 +1007,29 @@ const NoteSketchModal = ({
         };
 
         const nextList = draft.editingId
-            ? committedElements.map((el) => (el.id === draft.editingId ? nextEl : el))
-            : [...committedElements, nextEl];
+            ? committedElementsRef.current.map((el) => (el.id === draft.editingId ? nextEl : el))
+            : [...committedElementsRef.current, nextEl];
         commitElements(nextList);
         return nextList;
-    }, [committedElements, commitElements, selectedId]);
+    }, [commitElements]);
 
     const handleRequestClose = useCallback(() => {
         if (isExporting) return;
-        const activeList = textDraftRef.current ? commitTextDraft() : committedElements;
+        const activeList = textDraftRef.current ? commitTextDraft() : committedElementsRef.current;
         if (activeList.length > 0 && !confirmDiscard) {
             setConfirmDiscard(true);
             return;
         }
         setConfirmDiscard(false);
         onClose();
-    }, [isExporting, committedElements, confirmDiscard, commitTextDraft, onClose]);
+    }, [isExporting, confirmDiscard, commitTextDraft, onClose]);
 
     const handleDeleteSelected = useCallback(() => {
-        if (!selectedId) return;
-        const next = committedElements.filter((el) => el.id !== selectedId);
+        if (!selectedIdRef.current) return;
+        const next = committedElementsRef.current.filter((el) => el.id !== selectedIdRef.current);
         commitElements(next);
         setSelectedId(null);
-    }, [selectedId, committedElements, commitElements]);
+    }, [commitElements]);
 
     useEffect(() => {
         if (!isOpen) return undefined;
@@ -752,7 +1064,7 @@ const NoteSketchModal = ({
             } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
                 e.preventDefault();
                 handleRedo();
-            } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+            } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIdRef.current) {
                 e.preventDefault();
                 handleDeleteSelected();
             }
@@ -760,17 +1072,12 @@ const NoteSketchModal = ({
 
         window.addEventListener('keydown', handleKeyDown, true);
         return () => window.removeEventListener('keydown', handleKeyDown, true);
-    }, [isOpen, confirmDiscard, handleRequestClose, handleUndo, handleRedo, selectedId, handleDeleteSelected]);
+    }, [isOpen, confirmDiscard, handleRequestClose, handleUndo, handleRedo, handleDeleteSelected]);
 
-    const getCanvasPoint = (e) => {
-        const canvas = canvasRef.current;
-        if (!canvas) return { x: 0, y: 0 };
-        const rect = canvas.getBoundingClientRect();
-        return {
-            x: ((e.clientX - rect.left) / rect.width) * canvasPreset.w,
-            y: ((e.clientY - rect.top) / rect.height) * canvasPreset.h
-        };
-    };
+    const mapClientToCanvas = (clientX, clientY, rect) => ({
+        x: ((clientX - rect.left) / rect.width) * presetRef.current.w,
+        y: ((clientY - rect.top) / rect.height) * presetRef.current.h
+    });
 
     const handleBgChange = (nextBg) => {
         const prevDefault = BG_PRESETS[bgMode]?.defaultStroke;
@@ -824,8 +1131,11 @@ const NoteSketchModal = ({
         if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
         setConfirmDiscard(false);
 
-        const pt = getCanvasPoint(e);
-        const ctx = canvasRef.current?.getContext('2d');
+        const activeCanvas = activeCanvasRef.current;
+        if (!activeCanvas) return;
+        const rect = activeCanvas.getBoundingClientRect();
+        const pt = mapClientToCanvas(e.clientX, e.clientY, rect);
+        const ctx = getActiveCtx();
 
         if (tool === 'text') {
             e.preventDefault();
@@ -842,34 +1152,40 @@ const NoteSketchModal = ({
         }
 
         if (tool === 'select') {
-            const hit = findHitElement(committedElements, pt.x, pt.y, ctx, fontFamilyRef.current, { allowInterior: true });
+            const hit = findHitElement(committedElementsRef.current, pt.x, pt.y, ctx, fontFamilyRef.current, { allowInterior: true });
             if (!hit) {
                 setSelectedId(null);
                 return;
             }
             setSelectedId(hit.id);
+            selectedIdRef.current = hit.id;
             pointerActionRef.current = {
                 mode: 'move',
                 targetId: hit.id,
                 startPt: pt,
                 original: hit,
-                moved: false
+                lastUpdated: hit,
+                moved: false,
+                rect
             };
             e.currentTarget.setPointerCapture?.(e.pointerId);
+            scheduleActiveRender();
             return;
         }
 
         if (tool === 'eraser') {
-            const hit = findHitElement(committedElements, pt.x, pt.y, ctx, fontFamilyRef.current, { allowInterior: false });
-            const nextList = hit ? committedElements.filter((el) => el.id !== hit.id) : committedElements;
+            const erasedIds = new Set();
+            const hit = findHitElement(committedElementsRef.current, pt.x, pt.y, ctx, fontFamilyRef.current, { allowInterior: false });
+            if (hit) {
+                erasedIds.add(hit.id);
+                renderStaticLayer(erasedIds);
+            }
             pointerActionRef.current = {
                 mode: 'erase',
-                workingList: nextList,
-                changed: Boolean(hit)
+                erasedIds,
+                changed: Boolean(hit),
+                rect
             };
-            if (hit) {
-                setLiveElements(nextList);
-            }
             e.currentTarget.setPointerCapture?.(e.pointerId);
             return;
         }
@@ -883,9 +1199,24 @@ const NoteSketchModal = ({
                 dashed,
                 points: [pt]
             };
-            pointerActionRef.current = { mode: 'draw', element: newEl };
-            setLiveElements([...committedElements, newEl]);
+            const incremental = !dashed;
+            if (incremental) {
+                clearActiveLayer();
+            }
+            pointerActionRef.current = {
+                mode: 'draw',
+                element: newEl,
+                rect,
+                incremental,
+                drawnIndex: 0,
+                lastMid: pt
+            };
             e.currentTarget.setPointerCapture?.(e.pointerId);
+            if (incremental) {
+                flushIncrementalPen(pointerActionRef.current);
+            } else {
+                scheduleActiveRender();
+            }
             return;
         }
 
@@ -902,9 +1233,9 @@ const NoteSketchModal = ({
                 x2: pt.x,
                 y2: pt.y
             };
-            pointerActionRef.current = { mode: 'draw', element: newEl };
-            setLiveElements([...committedElements, newEl]);
+            pointerActionRef.current = { mode: 'draw', element: newEl, rect, incremental: false };
             e.currentTarget.setPointerCapture?.(e.pointerId);
+            scheduleActiveRender();
         }
     };
 
@@ -912,52 +1243,70 @@ const NoteSketchModal = ({
         const action = pointerActionRef.current;
         if (!action) return;
 
-        const pt = getCanvasPoint(e);
-        const ctx = canvasRef.current?.getContext('2d');
+        const rect = action.rect;
 
         if (action.mode === 'move') {
+            const pt = mapClientToCanvas(e.clientX, e.clientY, rect);
             const dx = pt.x - action.startPt.x;
             const dy = pt.y - action.startPt.y;
-            if (!action.moved && Math.hypot(dx, dy) < 2) return;
-            action.moved = true;
-            const updatedEl = moveElement(action.original, dx, dy);
-            action.lastUpdated = updatedEl;
-            setLiveElements(committedElements.map((el) => (el.id === action.targetId ? updatedEl : el)));
+            if (!action.moved) {
+                if (dx * dx + dy * dy < 4) return;
+                action.moved = true;
+                renderStaticLayer(new Set([action.targetId]));
+            }
+            action.lastUpdated = moveElement(action.original, dx, dy);
+            scheduleActiveRender();
             return;
         }
 
         if (action.mode === 'erase') {
-            const hit = findHitElement(action.workingList, pt.x, pt.y, ctx, fontFamilyRef.current, { allowInterior: false });
+            const pt = mapClientToCanvas(e.clientX, e.clientY, rect);
+            const ctx = getActiveCtx();
+            const hit = findHitElement(committedElementsRef.current, pt.x, pt.y, ctx, fontFamilyRef.current, {
+                allowInterior: false,
+                ignoreIds: action.erasedIds
+            });
             if (hit) {
-                action.workingList = action.workingList.filter((el) => el.id !== hit.id);
+                action.erasedIds.add(hit.id);
                 action.changed = true;
-                setLiveElements(action.workingList);
+                renderStaticLayer(action.erasedIds);
             }
             return;
         }
 
         if (action.mode === 'draw') {
             if (action.element.type === 'pen') {
+                const nativeEvt = e.nativeEvent || e;
+                const coalesced = typeof nativeEvt.getCoalescedEvents === 'function'
+                    ? nativeEvt.getCoalescedEvents()
+                    : null;
+                const events = coalesced && coalesced.length > 0 ? coalesced : [e];
                 const pts = action.element.points;
-                const last = pts[pts.length - 1];
-                if (Math.hypot(pt.x - last.x, pt.y - last.y) < 2) return;
-                const updated = {
-                    ...action.element,
-                    points: [...pts, pt]
-                };
-                action.element = updated;
-                setLiveElements([...committedElements, updated]);
+                let added = false;
+
+                for (let i = 0; i < events.length; i += 1) {
+                    const ev = events[i];
+                    const pt = mapClientToCanvas(ev.clientX, ev.clientY, rect);
+                    const last = pts[pts.length - 1];
+                    const dx = pt.x - last.x;
+                    const dy = pt.y - last.y;
+                    if (dx * dx + dy * dy >= 6) {
+                        pts.push(pt);
+                        added = true;
+                    }
+                }
+
+                if (added) {
+                    scheduleActiveRender();
+                }
             } else {
+                const pt = mapClientToCanvas(e.clientX, e.clientY, rect);
                 const end = e.shiftKey
                     ? applyShiftConstraint(action.element.type, action.element.x1, action.element.y1, pt.x, pt.y)
                     : { x2: pt.x, y2: pt.y };
-                const updated = {
-                    ...action.element,
-                    x2: end.x2,
-                    y2: end.y2
-                };
-                action.element = updated;
-                setLiveElements([...committedElements, updated]);
+                action.element.x2 = end.x2;
+                action.element.y2 = end.y2;
+                scheduleActiveRender();
             }
         }
     };
@@ -966,42 +1315,69 @@ const NoteSketchModal = ({
         const action = pointerActionRef.current;
         if (!action) return;
         pointerActionRef.current = null;
+        cancelPendingFrame();
         e.currentTarget.releasePointerCapture?.(e.pointerId);
 
         if (action.mode === 'move') {
             if (action.moved && action.lastUpdated) {
-                commitElements(committedElements.map((el) => (el.id === action.targetId ? action.lastUpdated : el)));
+                const nextList = committedElementsRef.current.map((el) => (
+                    el.id === action.targetId ? action.lastUpdated : el
+                ));
+                commitElements(nextList);
+            } else {
+                renderActiveLayer();
             }
-            setLiveElements(null);
             return;
         }
 
         if (action.mode === 'erase') {
             if (action.changed) {
-                commitElements(action.workingList);
-                if (selectedId && !action.workingList.some((el) => el.id === selectedId)) {
+                const remaining = committedElementsRef.current.filter((el) => !action.erasedIds.has(el.id));
+                skipStaticRedrawListRef.current = remaining;
+                commitElements(remaining);
+                if (selectedIdRef.current && action.erasedIds.has(selectedIdRef.current)) {
                     setSelectedId(null);
                 }
             }
-            setLiveElements(null);
             return;
         }
 
         if (action.mode === 'draw') {
             const el = action.element;
             if (el.type !== 'pen' && Math.hypot(el.x2 - el.x1, el.y2 - el.y1) < 4) {
-                setLiveElements(null);
+                clearActiveLayer();
                 return;
             }
-            commitElements([...committedElements, el]);
-            setLiveElements(null);
+            const finalized = el.type === 'pen'
+                ? { ...el, points: [...el.points] }
+                : { ...el };
+            finalized._bounds = computeNonTextBounds(finalized);
+            appendToStaticLayer(finalized);
+            clearActiveLayer();
+
+            const nextList = [...committedElementsRef.current, finalized];
+            skipStaticRedrawListRef.current = nextList;
+            commitElements(nextList);
         }
     };
 
+    const handlePointerCancel = (e) => {
+        const action = pointerActionRef.current;
+        if (!action) return;
+        pointerActionRef.current = null;
+        cancelPendingFrame();
+        e.currentTarget.releasePointerCapture?.(e.pointerId);
+        renderStaticLayer();
+        renderActiveLayer();
+    };
+
     const handleCanvasDoubleClick = (e) => {
-        const pt = getCanvasPoint(e);
-        const ctx = canvasRef.current?.getContext('2d');
-        const hit = findHitElement(committedElements, pt.x, pt.y, ctx, fontFamilyRef.current, { allowInterior: true });
+        const activeCanvas = activeCanvasRef.current;
+        if (!activeCanvas) return;
+        const rect = activeCanvas.getBoundingClientRect();
+        const pt = mapClientToCanvas(e.clientX, e.clientY, rect);
+        const ctx = getActiveCtx();
+        const hit = findHitElement(committedElementsRef.current, pt.x, pt.y, ctx, fontFamilyRef.current, { allowInterior: true });
         if (hit && hit.type === 'text') {
             setSelectedId(null);
             openTextDraftAt(hit.x, hit.y, hit);
@@ -1012,7 +1388,7 @@ const NoteSketchModal = ({
         const offscreen = document.createElement('canvas');
         offscreen.width = canvasPreset.w * EXPORT_SCALE;
         offscreen.height = canvasPreset.h * EXPORT_SCALE;
-        const ctx = offscreen.getContext('2d');
+        const ctx = offscreen.getContext('2d', { alpha: false });
         if (!ctx) {
             resolve(null);
             return;
@@ -1020,7 +1396,7 @@ const NoteSketchModal = ({
 
         ctx.setTransform(EXPORT_SCALE, 0, 0, EXPORT_SCALE, 0, 0);
         drawBackground(ctx, canvasPreset.w, canvasPreset.h, bgMode, gridMode);
-        listToRender.forEach((el) => drawElement(ctx, el, fontFamilyRef.current));
+        listToRender.forEach((el) => drawElement(ctx, el, fontFamilyRef.current, true));
 
         offscreen.toBlob((blob) => {
             if (!blob) {
@@ -1033,7 +1409,7 @@ const NoteSketchModal = ({
 
     const handleExportAction = async (mode) => {
         if (isExporting) return;
-        const finalElements = textDraftRef.current ? commitTextDraft() : committedElements;
+        const finalElements = textDraftRef.current ? commitTextDraft() : committedElementsRef.current;
         if (finalElements.length === 0) return;
 
         setIsExporting(true);
@@ -1070,10 +1446,12 @@ const NoteSketchModal = ({
     };
 
     const handleClearCanvas = () => {
-        if (committedElements.length === 0 && !textDraft) return;
+        if (committedElementsRef.current.length === 0 && !textDraftRef.current) return;
+        pointerActionRef.current = null;
+        skipStaticRedrawListRef.current = null;
+        cancelPendingFrame();
         setTextDraft(null);
         setSelectedId(null);
-        setLiveElements(null);
         commitElements([]);
     };
 
@@ -1106,7 +1484,7 @@ const NoteSketchModal = ({
     return createPortal(
         <div
             dir="rtl"
-            className="fixed inset-0 z-[130] flex items-center justify-center p-1.5 sm:p-4 bg-black/70 backdrop-blur-sm"
+            className="fixed inset-0 z-[1130] flex items-center justify-center p-1.5 sm:p-4 bg-black/75"
             onClick={handleRequestClose}
         >
             <div
@@ -1404,17 +1782,27 @@ const NoteSketchModal = ({
                     }`}
                 >
                     <div
-                        style={{ width: `${displaySize.w}px`, height: `${displaySize.h}px` }}
+                        style={{
+                            width: `${displaySize.w}px`,
+                            height: `${displaySize.h}px`,
+                            transform: 'translateZ(0)',
+                            contain: 'strict',
+                            willChange: 'transform'
+                        }}
                         className="relative rounded-xl overflow-hidden shadow-2xl border border-gray-500/30 shrink-0"
                     >
                         <canvas
-                            ref={canvasRef}
+                            ref={staticCanvasRef}
+                            className="block absolute inset-0 w-full h-full pointer-events-none"
+                        />
+                        <canvas
+                            ref={activeCanvasRef}
                             onPointerDown={handlePointerDown}
                             onPointerMove={handlePointerMove}
                             onPointerUp={handlePointerUp}
-                            onPointerCancel={handlePointerUp}
+                            onPointerCancel={handlePointerCancel}
                             onDoubleClick={handleCanvasDoubleClick}
-                            className={`block w-full h-full touch-none ${canvasCursor}`}
+                            className={`block absolute inset-0 w-full h-full touch-none ${canvasCursor}`}
                         />
 
                         {textDraft && (
