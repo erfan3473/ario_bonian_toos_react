@@ -20,7 +20,8 @@ import {
     FaEdit, FaTrash, FaCog, FaSpinner, FaSearch, FaFont,
     FaAlignLeft, FaAlignRight, FaArrowDown, FaExpand, FaCompress, FaLink,
     FaBuilding, FaUser, FaRegFileAlt, FaCheck, FaAngleDoubleDown,
-    FaAngleDoubleUp, FaExclamationTriangle, FaLayerGroup
+    FaAngleDoubleUp, FaExclamationTriangle, FaLayerGroup,
+    FaCloudUploadAlt, FaFileImage, FaFileVideo, FaFileAudio, FaFileAlt
 } from 'react-icons/fa';
 
 import {
@@ -72,6 +73,26 @@ const getErrorMessage = (payload) => {
     if (typeof payload === 'string') return payload;
     if (typeof payload.detail === 'string') return payload.detail;
     return 'خطا در برقراری ارتباط با سرور.';
+};
+
+const hasDraggedFiles = (e) => {
+    const types = Array.from(e.dataTransfer?.types || []);
+    return types.includes('Files');
+};
+
+const formatFileSize = (bytes) => {
+    if (typeof bytes !== 'number' || isNaN(bytes) || bytes < 0) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const renderSelectedFileIcon = (file) => {
+    const mime = (file?.type || '').toLowerCase();
+    if (mime.startsWith('image/')) return <FaFileImage className="text-blue-500 shrink-0 text-xs" />;
+    if (mime.startsWith('video/')) return <FaFileVideo className="text-purple-500 shrink-0 text-xs" />;
+    if (mime.startsWith('audio/')) return <FaFileAudio className="text-emerald-500 shrink-0 text-xs" />;
+    return <FaFileAlt className="text-amber-500 shrink-0 text-xs" />;
 };
 
 const buildNotebookTree = (notebooks) => {
@@ -2512,12 +2533,16 @@ const NotebookScreen = () => {
     const [dropInvalid, setDropInvalid] = useState(false);
     const [rootDropSection, setRootDropSection] = useState(null);
 
+    const [isFileDragActive, setIsFileDragActive] = useState(false);
+    const fileDragCounterRef = useRef(0);
+
     const [searchQuery, setSearchQuery] = useState('');
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [isReadingMode, setIsReadingMode] = useState(false);
     const [isSending, setIsSending] = useState(false);
 
     const [selectedFile, setSelectedFile] = useState(null);
+    const [selectedFilePreviewUrl, setSelectedFilePreviewUrl] = useState(null);
     const [showScrollBottom, setShowScrollBottom] = useState(false);
 
     const [expandedIds, setExpandedIds] = useState(() => {
@@ -2579,6 +2604,21 @@ const NotebookScreen = () => {
         if (toastTimerRef.current) {
             clearTimeout(toastTimerRef.current);
         }
+    }, []);
+
+    useEffect(() => {
+        if (selectedFile && (selectedFile.type || '').startsWith('image/')) {
+            const url = URL.createObjectURL(selectedFile);
+            setSelectedFilePreviewUrl(url);
+            return () => URL.revokeObjectURL(url);
+        }
+        setSelectedFilePreviewUrl(null);
+        return undefined;
+    }, [selectedFile]);
+
+    const resetFileDragState = useCallback(() => {
+        fileDragCounterRef.current = 0;
+        setIsFileDragActive(false);
     }, []);
 
     const notebooksById = useMemo(
@@ -2655,6 +2695,24 @@ const NotebookScreen = () => {
     const showPersonalSection = treeFilter === 'ALL' || treeFilter === 'PERSONAL';
 
     const draggedNb = draggedId !== null ? notebooksById.get(draggedId) : null;
+
+    useEffect(() => {
+        if (!activeNotebookId || isReadingMode) {
+            resetFileDragState();
+        }
+    }, [activeNotebookId, isReadingMode, resetFileDragState]);
+
+    useEffect(() => {
+        const handleWindowDragEndOrDrop = () => {
+            resetFileDragState();
+        };
+        window.addEventListener('dragend', handleWindowDragEndOrDrop);
+        window.addEventListener('drop', handleWindowDragEndOrDrop);
+        return () => {
+            window.removeEventListener('dragend', handleWindowDragEndOrDrop);
+            window.removeEventListener('drop', handleWindowDragEndOrDrop);
+        };
+    }, [resetFileDragState]);
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
@@ -2764,6 +2822,69 @@ const NotebookScreen = () => {
         prevEntriesLengthRef.current = currentEntries.length;
         currentNotebookIdRef.current = activeNotebookId;
     }, [currentEntries, activeNotebookId, searchQuery]);
+
+    const handleFileDragEnterCapture = useCallback((e) => {
+        if (!activeNotebookId || isReadingMode || draggedId !== null || !hasDraggedFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        fileDragCounterRef.current += 1;
+        setIsFileDragActive(true);
+    }, [activeNotebookId, isReadingMode, draggedId]);
+
+    const handleFileDragOverCapture = useCallback((e) => {
+        if (!activeNotebookId || isReadingMode || draggedId !== null || !hasDraggedFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.dataTransfer) {
+            e.dataTransfer.dropEffect = 'copy';
+        }
+        if (!isFileDragActive) {
+            setIsFileDragActive(true);
+        }
+    }, [activeNotebookId, isReadingMode, draggedId, isFileDragActive]);
+
+    const handleFileDragLeaveCapture = useCallback((e) => {
+        if (!activeNotebookId || isReadingMode || draggedId !== null || !hasDraggedFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        fileDragCounterRef.current = Math.max(0, fileDragCounterRef.current - 1);
+        if (fileDragCounterRef.current === 0 || (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))) {
+            resetFileDragState();
+        }
+    }, [activeNotebookId, isReadingMode, draggedId, resetFileDragState]);
+
+    const handleFileDropCapture = useCallback((e) => {
+        if (!activeNotebookId || isReadingMode || draggedId !== null || !hasDraggedFiles(e)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        resetFileDragState();
+
+        const items = e.dataTransfer?.items;
+        if (items && items.length > 0 && typeof items[0].webkitGetAsEntry === 'function') {
+            try {
+                const entry = items[0].webkitGetAsEntry();
+                if (entry?.isDirectory) {
+                    notify('امکان پیوست مستقیم پوشه وجود ندارد. لطفاً یک فایل انتخاب کنید.');
+                    return;
+                }
+            } catch (_) {}
+        }
+
+        const files = e.dataTransfer?.files;
+        if (!files || files.length === 0) return;
+
+        const file = files[0];
+        setSelectedFile(file);
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+
+        if (files.length > 1) {
+            notify(`در هر یادداشت یک فایل قابل پیوست است؛ «${file.name}» انتخاب شد.`, 'info');
+        } else {
+            notify(`فایل «${file.name}» آماده ارسال است.`, 'success');
+        }
+    }, [activeNotebookId, isReadingMode, draggedId, resetFileDragState, notify]);
 
     const handleToggleReadingMode = () => {
         setIsReadingMode((prev) => {
@@ -3351,9 +3472,13 @@ const NotebookScreen = () => {
                             ? isDark
                                 ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-300'
                                 : 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                            : isDark
-                                ? 'bg-red-950/90 border-red-500/40 text-red-300'
-                                : 'bg-red-50 border-red-300 text-red-800'
+                            : toast.type === 'info'
+                                ? isDark
+                                    ? 'bg-blue-950/90 border-blue-500/40 text-blue-300'
+                                    : 'bg-blue-50 border-blue-300 text-blue-800'
+                                : isDark
+                                    ? 'bg-red-950/90 border-red-500/40 text-red-300'
+                                    : 'bg-red-50 border-red-300 text-red-800'
                     }`}
                 >
                     <span>{toast.message}</span>
@@ -3557,9 +3682,39 @@ const NotebookScreen = () => {
                     </div>
                 </div>
 
-                <div className={`${!activeNotebook ? 'hidden md:flex' : 'flex'} flex-1 flex-col relative min-w-0 min-h-0 h-full overflow-hidden ${
-                    isDark ? 'bg-gray-950' : 'bg-gray-100/50'
-                }`}>
+                <div
+                    onDragEnterCapture={handleFileDragEnterCapture}
+                    onDragOverCapture={handleFileDragOverCapture}
+                    onDragLeaveCapture={handleFileDragLeaveCapture}
+                    onDropCapture={handleFileDropCapture}
+                    className={`${!activeNotebook ? 'hidden md:flex' : 'flex'} flex-1 flex-col relative min-w-0 min-h-0 h-full overflow-hidden ${
+                        isDark ? 'bg-gray-950' : 'bg-gray-100/50'
+                    }`}
+                >
+                    {activeNotebook && isFileDragActive && !isReadingMode && (
+                        <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-gray-950/45 backdrop-blur-[2px]">
+                            <div className={`w-full max-w-md rounded-3xl border-2 border-dashed p-6 sm:p-8 flex flex-col items-center justify-center text-center gap-3 shadow-2xl ${
+                                isDark
+                                    ? 'bg-gray-900/95 border-blue-400 text-gray-100'
+                                    : 'bg-white/95 border-blue-500 text-gray-900'
+                            }`}>
+                                <div className={`w-14 h-14 rounded-2xl flex items-center justify-center ${
+                                    isDark ? 'bg-blue-500/20 text-blue-400' : 'bg-blue-50 text-blue-600'
+                                }`}>
+                                    <FaCloudUploadAlt className="text-3xl" />
+                                </div>
+                                <div className="space-y-1">
+                                    <p className="font-black text-sm sm:text-base">
+                                        فایل را اینجا رها کنید
+                                    </p>
+                                    <p className={`text-[11px] sm:text-xs font-bold ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
+                                        فایل به یادداشت فعلی در «{activeNotebook.title}» پیوست می‌شود
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
                     {activeNotebook ? (
                         <>
                             {!isReadingMode && (
@@ -3941,12 +4096,32 @@ const NotebookScreen = () => {
                                     >
                                         <div className="max-w-5xl w-full mx-auto flex flex-col flex-1 min-h-0 relative">
                                             {selectedFile && (
-                                                <div className={`mb-1 shrink-0 flex items-center gap-1.5 border max-w-full w-max px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-bold shadow-sm ${
+                                                <div className={`mb-1.5 shrink-0 flex items-center gap-2 border max-w-full w-max px-2 py-1 rounded-xl text-[10px] sm:text-[11px] font-bold shadow-sm ${
                                                     isDark ? 'bg-gray-800 border-gray-700 text-gray-200' : 'bg-gray-50 border-gray-200 text-gray-800'
                                                 }`}>
-                                                    <FaPaperclip className="text-blue-500 shrink-0 text-[10px]" />
-                                                    <span className="truncate max-w-[160px] sm:max-w-[260px]">{selectedFile.name}</span>
-                                                    <button type="button" onClick={handleRemoveSelectedFile} className="text-gray-400 hover:text-red-500 mr-1 shrink-0">
+                                                    {selectedFilePreviewUrl ? (
+                                                        <img
+                                                            src={selectedFilePreviewUrl}
+                                                            alt={selectedFile.name}
+                                                            className="w-6 h-6 rounded-md object-cover shrink-0 border border-gray-500/30"
+                                                        />
+                                                    ) : (
+                                                        renderSelectedFileIcon(selectedFile)
+                                                    )}
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                        <span className="truncate max-w-[150px] sm:max-w-[240px]" title={selectedFile.name}>
+                                                            {selectedFile.name}
+                                                        </span>
+                                                        <span className={`text-[9px] sm:text-[10px] shrink-0 font-medium ${isDark ? 'text-gray-400' : 'text-gray-500'}`} dir="ltr">
+                                                            {formatFileSize(selectedFile.size)}
+                                                        </span>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleRemoveSelectedFile}
+                                                        className="text-gray-400 hover:text-red-500 mr-0.5 p-0.5 rounded-md transition-colors shrink-0"
+                                                        title="حذف فایل"
+                                                    >
                                                         <FaTimes className="text-[10px]" />
                                                     </button>
                                                 </div>
@@ -3955,8 +4130,12 @@ const NotebookScreen = () => {
                                             <form
                                                 onSubmit={handleSendMessage}
                                                 className={`flex-1 min-h-0 flex flex-col border rounded-xl md:rounded-2xl shadow-sm overflow-hidden transition-colors ${
-                                                    isDark ? 'bg-gray-900 border-gray-800 focus-within:border-blue-500/60' : 'bg-white border-gray-300 focus-within:border-blue-500'
-                                                }`}
+                                                    isFileDragActive
+                                                        ? 'border-blue-500 ring-2 ring-blue-500/30'
+                                                        : isDark
+                                                            ? 'bg-gray-900 border-gray-800 focus-within:border-blue-500/60'
+                                                            : 'bg-white border-gray-300 focus-within:border-blue-500'
+                                                } ${isDark ? 'bg-gray-900' : 'bg-white'}`}
                                             >
                                                 <input
                                                     id="notebook-file-input"
@@ -3976,7 +4155,7 @@ const NotebookScreen = () => {
                                                         value={inputText}
                                                         onChange={setInputText}
                                                         modules={quillModules}
-                                                        placeholder="یادداشت خود را بنویسید..."
+                                                        placeholder="یادداشت خود را بنویسید یا فایل را اینجا رها کنید..."
                                                         className={`custom-quill-container ${customInputHeight !== null ? 'is-fixed-height' : ''} ${editorDirection === 'ltr' ? 'force-ltr' : editorDirection === 'rtl' ? 'force-rtl' : ''}`}
                                                     />
                                                 </div>
@@ -3990,7 +4169,7 @@ const NotebookScreen = () => {
                                                             className={`cursor-pointer inline-flex items-center justify-center p-1.5 md:p-2 rounded-lg md:rounded-xl transition-colors active:scale-95 ${
                                                                 isDark ? 'bg-gray-800 text-gray-300 hover:bg-gray-700' : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
                                                             }`}
-                                                            title="پیوست فایل"
+                                                            title="پیوست فایل (یا کشیدن و رها کردن در صفحه)"
                                                         >
                                                             <FaPaperclip className="text-[11px] sm:text-sm" />
                                                         </label>
