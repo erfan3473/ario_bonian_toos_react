@@ -18,7 +18,9 @@ import {
     FaHashtag, FaChevronLeft, FaChevronRight, FaChevronDown, FaPaperclip,
     FaTimes, FaPaperPlane, FaBook, FaFolder, FaFolderOpen, FaFolderPlus,
     FaEdit, FaTrash, FaCog, FaSpinner, FaSearch, FaFont,
-    FaAlignLeft, FaAlignRight, FaArrowDown, FaExpand, FaCompress, FaLink
+    FaAlignLeft, FaAlignRight, FaArrowDown, FaExpand, FaCompress, FaLink,
+    FaBuilding, FaUser, FaRegFileAlt, FaCheck, FaAngleDoubleDown,
+    FaAngleDoubleUp, FaExclamationTriangle, FaLayerGroup
 } from 'react-icons/fa';
 
 import {
@@ -42,6 +44,23 @@ if (typeof window !== 'undefined' && !window.hljs) {
 const SUPPORTED_CODE_LANGUAGES = ['python', 'javascript', 'bash', 'sql', 'json'];
 const INDENT_SPACES = '    ';
 
+const NOTEBOOK_COLORS = [
+    { value: '#3B82F6', label: 'آبی' },
+    { value: '#10B981', label: 'زمردی' },
+    { value: '#F59E0B', label: 'کهربایی' },
+    { value: '#EF4444', label: 'قرمز' },
+    { value: '#8B5CF6', label: 'بنفش' },
+    { value: '#06B6D4', label: 'فیروزه‌ای' }
+];
+
+const resolveNotebookColor = (color, notebookType) => {
+    const normalized = (color || '').trim().toLowerCase();
+    if (!normalized || normalized === '#ffffff' || normalized === '#fff') {
+        return notebookType === 'COMPANY' ? '#F59E0B' : '#3B82F6';
+    }
+    return color;
+};
+
 const stopAllVoiceInputs = () => {
     if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('custom-voice-mic-start', { detail: '__stop_all_voice__' }));
@@ -58,7 +77,7 @@ const getErrorMessage = (payload) => {
 const buildNotebookTree = (notebooks) => {
     const map = new Map();
     notebooks.forEach((nb) => {
-        map.set(nb.id, { ...nb, children: [] });
+        map.set(nb.id, { ...nb, children: [], totalDescendants: 0 });
     });
 
     const roots = [];
@@ -70,7 +89,60 @@ const buildNotebookTree = (notebooks) => {
         }
     });
 
+    const computeCounts = (node, visited) => {
+        if (visited.has(node.id)) return 0;
+        visited.add(node.id);
+        let total = 0;
+        node.children.forEach((child) => {
+            total += 1 + computeCounts(child, visited);
+        });
+        node.totalDescendants = total;
+        return total;
+    };
+
+    const visited = new Set();
+    roots.forEach((root) => computeCounts(root, visited));
+
     return { roots, map };
+};
+
+const filterNotebookTree = (nodes, rawQuery) => {
+    const query = rawQuery.trim().toLowerCase();
+    if (!query) {
+        return { nodes, matchedExpandIds: new Set() };
+    }
+
+    const matchedExpandIds = new Set();
+
+    const walk = (list) => {
+        const result = [];
+        list.forEach((node) => {
+            const selfMatches = (node.title || '').toLowerCase().includes(query);
+            const filteredChildren = walk(node.children || []);
+            if (selfMatches || filteredChildren.length > 0) {
+                if (filteredChildren.length > 0) {
+                    matchedExpandIds.add(String(node.id));
+                }
+                result.push({
+                    ...node,
+                    children: filteredChildren.length > 0 ? filteredChildren : (selfMatches ? node.children : [])
+                });
+            }
+        });
+        return result;
+    };
+
+    return { nodes: walk(nodes), matchedExpandIds };
+};
+
+const collectExpandableIds = (notebooks) => {
+    const parentIds = new Set();
+    notebooks.forEach((nb) => {
+        if (nb.parent !== null && nb.parent !== undefined) {
+            parentIds.add(String(nb.parent));
+        }
+    });
+    return parentIds;
 };
 
 const getAncestorIds = (notebooks, notebookId) => {
@@ -158,6 +230,40 @@ const getFlattenedTreeOptions = (notebooks, excludeIds = new Set()) => {
     return result;
 };
 
+const renderHighlightedText = (text, query, isDark) => {
+    const cleanQuery = (query || '').trim();
+    if (!cleanQuery || !text) return text;
+
+    const lowerText = text.toLowerCase();
+    const lowerQuery = cleanQuery.toLowerCase();
+    const parts = [];
+    let start = 0;
+    let idx = lowerText.indexOf(lowerQuery, start);
+    let key = 0;
+
+    while (idx !== -1) {
+        if (idx > start) {
+            parts.push(text.slice(start, idx));
+        }
+        parts.push(
+            <mark
+                key={key++}
+                className={`rounded px-0.5 ${isDark ? 'bg-amber-400/25 text-amber-200' : 'bg-amber-200 text-amber-900'}`}
+            >
+                {text.slice(idx, idx + cleanQuery.length)}
+            </mark>
+        );
+        start = idx + cleanQuery.length;
+        idx = lowerText.indexOf(lowerQuery, start);
+    }
+
+    if (start < text.length) {
+        parts.push(text.slice(start));
+    }
+
+    return parts;
+};
+
 const detectCodeLanguage = (code) => {
     if (!code || !code.trim()) return 'plain';
     const trimmed = code.trim();
@@ -238,6 +344,21 @@ const getCustomScrollbarStyle = (isDark) => `
   }
   .notebook-scrollbar::-webkit-scrollbar-thumb:hover {
       background-color: ${isDark ? '#4B5563' : '#9CA3AF'};
+  }
+
+  .tree-collapse {
+      display: grid;
+      grid-template-rows: 0fr;
+      visibility: hidden;
+      transition: grid-template-rows 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94), visibility 0.2s ease;
+  }
+  .tree-collapse.is-open {
+      grid-template-rows: 1fr;
+      visibility: visible;
+  }
+  .tree-collapse-inner {
+      overflow: hidden;
+      min-height: 0;
   }
   
   .quill-dark .ql-toolbar {
@@ -1234,7 +1355,7 @@ const NotebookLinkButton = ({ quillRef, notebooks, currentNotebookId, isDark, co
         ? createPortal(
             <div
                 dir="rtl"
-                className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs"
+                className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm"
                 onClick={() => {
                     setIsOpen(false);
                     setQuery('');
@@ -1291,40 +1412,43 @@ const NotebookLinkButton = ({ quillRef, notebooks, currentNotebookId, isDark, co
                                 دفترچه‌ای یافت نشد.
                             </p>
                         ) : (
-                            filteredOptions.map(({ notebook, depth, pathLabel }) => (
-                                <button
-                                    key={notebook.id}
-                                    type="button"
-                                    onClick={() => handlePickNotebook(notebook)}
-                                    style={{ paddingRight: `${12 + Math.min(depth, 5) * 14}px` }}
-                                    className={`w-full text-right py-2.5 pl-3 rounded-xl flex items-center justify-between gap-2 text-xs transition-colors ${
-                                        isDark ? 'hover:bg-gray-800 text-gray-200' : 'hover:bg-blue-50 text-gray-800'
-                                    }`}
-                                >
-                                    <div className="flex flex-col min-w-0 flex-1">
-                                        <span className="font-bold truncate flex items-center gap-1.5">
-                                            {notebook.children?.length > 0 ? (
-                                                <FaFolder className="text-blue-500 text-[11px] shrink-0" />
-                                            ) : (
-                                                <FaHashtag className="text-gray-400 text-[10px] shrink-0" />
-                                            )}
-                                            <span className="truncate">{notebook.title}</span>
-                                        </span>
-                                        {depth > 0 && (
-                                            <span className={`text-[10px] truncate mt-0.5 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
-                                                {pathLabel}
+                            filteredOptions.map(({ notebook, depth, pathLabel }) => {
+                                const nbColor = resolveNotebookColor(notebook.color, notebook.notebook_type);
+                                return (
+                                    <button
+                                        key={notebook.id}
+                                        type="button"
+                                        onClick={() => handlePickNotebook(notebook)}
+                                        style={{ paddingRight: `${12 + Math.min(depth, 5) * 14}px` }}
+                                        className={`w-full text-right py-2.5 pl-3 rounded-xl flex items-center justify-between gap-2 text-xs transition-colors ${
+                                            isDark ? 'hover:bg-gray-800 text-gray-200' : 'hover:bg-blue-50 text-gray-800'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col min-w-0 flex-1">
+                                            <span className="font-bold truncate flex items-center gap-1.5">
+                                                {notebook.children?.length > 0 ? (
+                                                    <FaFolder className="text-[11px] shrink-0" style={{ color: nbColor }} />
+                                                ) : (
+                                                    <FaRegFileAlt className="text-[11px] shrink-0" style={{ color: nbColor }} />
+                                                )}
+                                                <span className="truncate">{notebook.title}</span>
                                             </span>
-                                        )}
-                                    </div>
-                                    <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-bold shrink-0 ${
-                                        notebook.notebook_type === 'COMPANY'
-                                            ? 'bg-yellow-500/15 text-yellow-600'
-                                            : 'bg-blue-500/10 text-blue-500'
-                                    }`}>
-                                        {notebook.notebook_type === 'COMPANY' ? 'شرکتی' : 'شخصی'}
-                                    </span>
-                                </button>
-                            ))
+                                            {depth > 0 && (
+                                                <span className={`text-[10px] truncate mt-0.5 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                                                    {pathLabel}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-bold shrink-0 ${
+                                            notebook.notebook_type === 'COMPANY'
+                                                ? 'bg-amber-500/15 text-amber-500'
+                                                : 'bg-blue-500/10 text-blue-500'
+                                        }`}>
+                                            {notebook.notebook_type === 'COMPANY' ? 'شرکتی' : 'شخصی'}
+                                        </span>
+                                    </button>
+                                );
+                            })
                         )}
                     </div>
                 </div>
@@ -1354,41 +1478,500 @@ const NotebookLinkButton = ({ quillRef, notebooks, currentNotebookId, isDark, co
     );
 };
 
+const NotebookFormModal = ({
+    mode,
+    isOpen,
+    onClose,
+    onSubmit,
+    notebooks,
+    targetNotebook,
+    initialParentId,
+    initialType,
+    isAdmin,
+    isDark,
+    isSubmitting
+}) => {
+    const [title, setTitle] = useState('');
+    const [notebookType, setNotebookType] = useState('PERSONAL');
+    const [parentId, setParentId] = useState('');
+    const [color, setColor] = useState('#3B82F6');
+
+    useEffect(() => {
+        if (!isOpen) return;
+        if (mode === 'edit' && targetNotebook) {
+            setTitle(targetNotebook.title || '');
+            const type = targetNotebook.notebook_type || 'PERSONAL';
+            setNotebookType(type);
+            setParentId(targetNotebook.parent ? String(targetNotebook.parent) : '');
+            setColor(resolveNotebookColor(targetNotebook.color, type));
+        } else {
+            const type = initialType || 'PERSONAL';
+            setTitle('');
+            setNotebookType(type);
+            setParentId(initialParentId ? String(initialParentId) : '');
+            setColor(type === 'COMPANY' ? '#F59E0B' : '#3B82F6');
+        }
+    }, [isOpen, mode, targetNotebook, initialParentId, initialType]);
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleEsc = (e) => {
+            if (e.key === 'Escape') {
+                e.stopPropagation();
+                onClose();
+            }
+        };
+        window.addEventListener('keydown', handleEsc, true);
+        return () => window.removeEventListener('keydown', handleEsc, true);
+    }, [isOpen, onClose]);
+
+    const hasChildren = useMemo(() => {
+        if (mode !== 'edit' || !targetNotebook) return false;
+        return notebooks.some((nb) => nb.parent === targetNotebook.id);
+    }, [mode, targetNotebook, notebooks]);
+
+    const parentOptions = useMemo(() => {
+        const sameTypeList = notebooks.filter((nb) => nb.notebook_type === notebookType);
+        const exclude = mode === 'edit' && targetNotebook
+            ? getDescendantIds(sameTypeList, targetNotebook.id)
+            : new Set();
+        return getFlattenedTreeOptions(sameTypeList, exclude);
+    }, [notebooks, notebookType, mode, targetNotebook]);
+
+    useEffect(() => {
+        if (!parentId) return;
+        const valid = parentOptions.some(({ notebook }) => String(notebook.id) === parentId);
+        if (!valid) {
+            setParentId('');
+        }
+    }, [notebookType, parentOptions, parentId]);
+
+    if (!isOpen || typeof document === 'undefined') return null;
+
+    const handleFormSubmit = (e) => {
+        e.preventDefault();
+        if (!title.trim() || isSubmitting) return;
+        onSubmit({
+            title: title.trim(),
+            notebook_type: notebookType,
+            parent: parentId === '' ? null : Number(parentId),
+            color
+        });
+    };
+
+    return createPortal(
+        <div
+            dir="rtl"
+            className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-black/55 backdrop-blur-sm"
+            onClick={onClose}
+        >
+            <form
+                onSubmit={handleFormSubmit}
+                onClick={(e) => e.stopPropagation()}
+                className={`w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden flex flex-col ${
+                    isDark ? 'bg-gray-900 border-gray-700 text-gray-100' : 'bg-white border-gray-200 text-gray-900'
+                }`}
+            >
+                <div className={`px-4 py-3.5 border-b flex items-center justify-between ${
+                    isDark ? 'border-gray-800' : 'border-gray-100'
+                }`}>
+                    <div className="flex items-center gap-2 font-black text-sm">
+                        <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: color }}
+                        />
+                        <span>{mode === 'edit' ? 'تنظیمات و جابه‌جایی دفترچه' : 'ایجاد دفترچه جدید'}</span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className={`p-1.5 rounded-lg transition-colors ${
+                            isDark ? 'text-gray-400 hover:text-white hover:bg-gray-800' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'
+                        }`}
+                    >
+                        <FaTimes className="text-xs" />
+                    </button>
+                </div>
+
+                <div className="p-4 space-y-4">
+                    <div className="space-y-1.5">
+                        <label className={`block text-[11px] font-bold ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                            عنوان دفترچه
+                        </label>
+                        <input
+                            type="text"
+                            value={title}
+                            onChange={(e) => setTitle(e.target.value)}
+                            autoFocus
+                            placeholder="مثلاً: دانش‌بنیان، فصل ۱، مستندات..."
+                            className={`w-full px-3 py-2.5 rounded-xl text-xs font-bold border focus:outline-none focus:ring-2 focus:ring-blue-500/50 ${
+                                isDark ? 'bg-gray-800 text-white border-gray-700 placeholder-gray-500' : 'bg-gray-50 text-gray-900 border-gray-200 placeholder-gray-400'
+                            }`}
+                        />
+                    </div>
+
+                    {isAdmin && (
+                        <div className="space-y-1.5">
+                            <label className={`block text-[11px] font-bold ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                                نوع دفترچه
+                            </label>
+                            <div className="grid grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    disabled={hasChildren && notebookType !== 'PERSONAL'}
+                                    onClick={() => setNotebookType('PERSONAL')}
+                                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                                        notebookType === 'PERSONAL'
+                                            ? 'bg-blue-600/15 border-blue-500 text-blue-500'
+                                            : isDark
+                                                ? 'bg-gray-800 border-gray-700 text-gray-400 hover:bg-gray-700'
+                                                : 'bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100'
+                                    } disabled:opacity-40 disabled:cursor-not-allowed`}
+                                >
+                                    <FaUser className="text-[11px]" />
+                                    <span>شخصی</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={hasChildren && notebookType !== 'COMPANY'}
+                                    onClick={() => setNotebookType('COMPANY')}
+                                    className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
+                                        notebookType === 'COMPANY'
+                                            ? 'bg-amber-500/15 border-amber-500 text-amber-500'
+                                            : isDark
+                                                ? 'bg-gray-800 border-gray-700 text-gray-400 hover:bg-gray-700'
+                                                : 'bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100'
+                                    } disabled:opacity-40 disabled:cursor-not-allowed`}
+                                >
+                                    <FaBuilding className="text-[11px]" />
+                                    <span>بایگانی شرکتی</span>
+                                </button>
+                            </div>
+                            {hasChildren && (
+                                <p className={`text-[10px] ${isDark ? 'text-amber-400/80' : 'text-amber-600'}`}>
+                                    برای تغییر نوع، ابتدا زیرشاخه‌های این دفترچه را جابه‌جا یا حذف کنید.
+                                </p>
+                            )}
+                        </div>
+                    )}
+
+                    <div className="space-y-1.5">
+                        <label className={`block text-[11px] font-bold ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                            محل قرارگیری (دفترچه والد)
+                        </label>
+                        <select
+                            value={parentId}
+                            onChange={(e) => setParentId(e.target.value)}
+                            className={`w-full px-3 py-2.5 rounded-xl text-xs font-bold border focus:outline-none focus:ring-2 focus:ring-blue-500/50 ${
+                                isDark ? 'bg-gray-800 text-gray-100 border-gray-700' : 'bg-gray-50 text-gray-800 border-gray-200'
+                            }`}
+                        >
+                            <option value="" className={isDark ? 'bg-gray-800 text-gray-100' : 'bg-white text-gray-900'}>
+                                سطح اصلی (بدون والد)
+                            </option>
+                            {parentOptions.map(({ notebook, depth }) => (
+                                <option
+                                    key={notebook.id}
+                                    value={notebook.id}
+                                    className={isDark ? 'bg-gray-800 text-gray-100' : 'bg-white text-gray-900'}
+                                >
+                                    {`${' '.repeat(Math.min(depth, 5))}${depth > 0 ? '└ ' : ''}${notebook.title}`}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                        <label className={`block text-[11px] font-bold ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
+                            رنگ نشانگر
+                        </label>
+                        <div className="flex items-center gap-2.5">
+                            {NOTEBOOK_COLORS.map((item) => {
+                                const selected = color.toLowerCase() === item.value.toLowerCase();
+                                return (
+                                    <button
+                                        key={item.value}
+                                        type="button"
+                                        onClick={() => setColor(item.value)}
+                                        title={item.label}
+                                        style={{ backgroundColor: item.value }}
+                                        className={`w-7 h-7 rounded-full flex items-center justify-center transition-transform active:scale-90 ${
+                                            selected ? 'ring-2 ring-offset-2 ring-blue-500 scale-110' : 'opacity-80 hover:opacity-100'
+                                        } ${isDark ? 'ring-offset-gray-900' : 'ring-offset-white'}`}
+                                    >
+                                        {selected && <FaCheck className="text-white text-[10px]" />}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                </div>
+
+                <div className={`px-4 py-3 border-t flex items-center justify-end gap-2 ${
+                    isDark ? 'border-gray-800 bg-gray-900/60' : 'border-gray-100 bg-gray-50'
+                }`}>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        disabled={isSubmitting}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors ${
+                            isDark ? 'bg-gray-800 text-gray-300 hover:bg-gray-700' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                        }`}
+                    >
+                        انصراف
+                    </button>
+                    <button
+                        type="submit"
+                        disabled={!title.trim() || isSubmitting}
+                        className="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 min-w-[90px] transition-colors shadow-sm"
+                    >
+                        {isSubmitting ? <FaSpinner className="animate-spin text-xs" /> : (mode === 'edit' ? 'ذخیره تغییرات' : 'ایجاد دفترچه')}
+                    </button>
+                </div>
+            </form>
+        </div>,
+        document.body
+    );
+};
+
+const ConfirmModal = ({ isOpen, title, message, confirmLabel = 'حذف', onConfirm, onCancel, isDark }) => {
+    useEffect(() => {
+        if (!isOpen) return;
+        const handleEsc = (e) => {
+            if (e.key === 'Escape') {
+                e.stopPropagation();
+                onCancel();
+            }
+        };
+        window.addEventListener('keydown', handleEsc, true);
+        return () => window.removeEventListener('keydown', handleEsc, true);
+    }, [isOpen, onCancel]);
+
+    if (!isOpen || typeof document === 'undefined') return null;
+
+    return createPortal(
+        <div
+            dir="rtl"
+            className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm"
+            onClick={onCancel}
+        >
+            <div
+                onClick={(e) => e.stopPropagation()}
+                className={`w-full max-w-sm rounded-2xl border shadow-2xl overflow-hidden ${
+                    isDark ? 'bg-gray-900 border-gray-700 text-gray-100' : 'bg-white border-gray-200 text-gray-900'
+                }`}
+            >
+                <div className="p-4 flex items-start gap-3">
+                    <div className="p-2.5 rounded-xl bg-red-500/15 text-red-500 shrink-0">
+                        <FaExclamationTriangle className="text-sm" />
+                    </div>
+                    <div className="space-y-1 min-w-0">
+                        <h3 className="font-black text-sm">{title}</h3>
+                        <p className={`text-xs leading-6 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{message}</p>
+                    </div>
+                </div>
+                <div className={`px-4 py-3 border-t flex items-center justify-end gap-2 ${
+                    isDark ? 'border-gray-800 bg-gray-900/60' : 'border-gray-100 bg-gray-50'
+                }`}>
+                    <button
+                        type="button"
+                        onClick={onCancel}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                            isDark ? 'bg-gray-800 text-gray-300 hover:bg-gray-700' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                        }`}
+                    >
+                        انصراف
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onConfirm}
+                        className="px-4 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold transition-colors"
+                    >
+                        {confirmLabel}
+                    </button>
+                </div>
+            </div>
+        </div>,
+        document.body
+    );
+};
+
+const InlineCreateRow = ({
+    parentNode,
+    placeholder,
+    accentColor,
+    isDark,
+    isLast,
+    hasConnector,
+    onSubmit,
+    onCancel,
+    isSubmitting
+}) => {
+    const [title, setTitle] = useState('');
+    const inputRef = useRef(null);
+
+    useEffect(() => {
+        inputRef.current?.focus();
+    }, []);
+
+    const handleKeyDown = (e) => {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            onCancel();
+        }
+    };
+
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!title.trim() || isSubmitting) return;
+        onSubmit(title.trim(), parentNode);
+    };
+
+    return (
+        <div className="relative pt-1">
+            {hasConnector && (
+                <>
+                    <span
+                        className={`pointer-events-none absolute -right-[12px] top-0 w-[10px] h-[21px] border-r border-b rounded-br-[6px] ${
+                            isDark ? 'border-gray-700/80' : 'border-gray-300'
+                        }`}
+                    />
+                    {!isLast && (
+                        <span
+                            className={`pointer-events-none absolute -right-[12px] top-[12px] bottom-0 border-r ${
+                                isDark ? 'border-gray-700/80' : 'border-gray-300'
+                            }`}
+                        />
+                    )}
+                </>
+            )}
+            <form
+                onSubmit={handleSubmit}
+                className={`flex items-center gap-1 px-2 py-1 rounded-xl border ${
+                    isDark ? 'bg-gray-800/90 border-blue-500/60' : 'bg-blue-50/50 border-blue-400'
+                }`}
+            >
+                <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: accentColor }}
+                />
+                <input
+                    ref={inputRef}
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder={placeholder}
+                    className={`bg-transparent border-none focus:outline-none text-xs font-bold flex-1 min-w-0 py-0.5 ${
+                        isDark ? 'text-white placeholder-gray-500' : 'text-gray-900 placeholder-gray-400'
+                    }`}
+                />
+                <button
+                    type="submit"
+                    disabled={!title.trim() || isSubmitting}
+                    className="p-1 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white shrink-0"
+                    title="ثبت"
+                >
+                    {isSubmitting ? <FaSpinner className="animate-spin text-[10px]" /> : <FaCheck className="text-[10px]" />}
+                </button>
+                <button
+                    type="button"
+                    onClick={onCancel}
+                    className={`p-1 rounded-lg shrink-0 ${
+                        isDark ? 'text-gray-400 hover:text-white hover:bg-gray-700' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200'
+                    }`}
+                    title="لغو"
+                >
+                    <FaTimes className="text-[10px]" />
+                </button>
+            </form>
+        </div>
+    );
+};
+
 const NotebookTreeNode = memo(({
     node,
     depth,
+    isLast,
     activeNotebookId,
     expandedIds,
+    treeSearch,
     isDark,
+    canManage,
+    userId,
+    isAdmin,
+    inlineCreateParentId,
+    isCreatingInline,
+    draggedId,
+    dropTargetId,
+    dropInvalid,
     onSelect,
     onToggleExpand,
-    onAddSubNotebook
+    onStartInlineCreate,
+    onCancelInlineCreate,
+    onSubmitInlineCreate,
+    onEditNode,
+    onDragStartNode,
+    onDragOverNode,
+    onDragLeaveNode,
+    onDropOnNode,
+    onDragEndNode
 }) => {
     const hasChildren = node.children && node.children.length > 0;
-    const isExpanded = expandedIds.has(String(node.id));
+    const isInlineHere = inlineCreateParentId === node.id;
+    const isExpanded = expandedIds.has(String(node.id)) || isInlineHere;
     const isActive = activeNotebookId === node.id;
-    const indentPx = 8 + Math.min(depth, 6) * 14;
+    const isBeingDragged = draggedId === node.id;
+    const isDropHere = dropTargetId === node.id;
+    const accentColor = resolveNotebookColor(node.color, node.notebook_type);
+    const allowNodeManage = canManage && (isAdmin || node.user === userId);
+    const allowDrag = !treeSearch && !isInlineHere && allowNodeManage;
+    const connectorColor = isDark ? 'border-gray-700/80' : 'border-gray-300';
 
     return (
-        <div className="space-y-1">
+        <div className="relative pt-[3px]">
+            {depth > 0 && (
+                <>
+                    <span
+                        className={`pointer-events-none absolute -right-[12px] top-0 w-[10px] h-[20px] border-r border-b rounded-br-[6px] ${connectorColor}`}
+                    />
+                    {!isLast && (
+                        <span
+                            className={`pointer-events-none absolute -right-[12px] top-[12px] bottom-0 border-r ${connectorColor}`}
+                        />
+                    )}
+                </>
+            )}
+
             <div
+                draggable={allowDrag}
+                onDragStart={(e) => allowDrag && onDragStartNode(e, node)}
+                onDragOver={(e) => onDragOverNode(e, node)}
+                onDragLeave={(e) => onDragLeaveNode(e, node)}
+                onDrop={(e) => onDropOnNode(e, node)}
+                onDragEnd={onDragEndNode}
                 onClick={() => onSelect(node)}
-                style={{ paddingRight: `${indentPx}px` }}
-                className={`w-full text-right py-2 md:py-2.5 pl-2 rounded-xl font-bold text-xs transition-all flex items-center justify-between gap-1 group border relative overflow-hidden cursor-pointer active:scale-[0.99] ${
-                    isActive
-                        ? isDark
-                            ? 'bg-blue-900/30 text-blue-400 border-blue-500/40'
-                            : 'bg-blue-50 text-blue-700 border-blue-200 shadow-sm'
-                        : isDark
-                            ? 'bg-gray-800/40 hover:bg-gray-800 text-gray-300 border-transparent hover:border-gray-700'
-                            : 'bg-transparent hover:bg-gray-100 text-gray-700 border-transparent'
-                }`}
+                style={isActive ? { borderColor: `${accentColor}66`, backgroundColor: `${accentColor}${isDark ? '1f' : '14'}` } : undefined}
+                className={`group relative w-full text-right py-1.5 pl-1.5 pr-1.5 rounded-xl text-xs transition-all flex items-center justify-between gap-1 border cursor-pointer select-none active:scale-[0.99] ${
+                    isDropHere
+                        ? dropInvalid
+                            ? 'ring-2 ring-red-500/70 bg-red-500/10 border-red-500/50'
+                            : 'ring-2 ring-blue-500 bg-blue-500/15 border-blue-500/60'
+                        : isActive
+                            ? 'font-black shadow-sm'
+                            : isDark
+                                ? 'font-bold border-transparent text-gray-300 hover:bg-gray-800/80 hover:border-gray-700/70'
+                                : 'font-bold border-transparent text-gray-700 hover:bg-gray-100/90 hover:border-gray-200/80'
+                } ${isBeingDragged ? 'opacity-40' : 'opacity-100'}`}
             >
-                {node.notebook_type === 'COMPANY' && (
-                    <div className="absolute right-0 top-0 bottom-0 w-1 bg-yellow-500 rounded-r-lg" />
+                {isActive && (
+                    <span
+                        className="absolute right-0 top-1.5 bottom-1.5 w-[3px] rounded-l-full"
+                        style={{ backgroundColor: accentColor }}
+                    />
                 )}
 
-                <div className="flex items-center gap-1.5 truncate min-w-0 flex-1">
+                <div className="flex items-center gap-1 min-w-0 flex-1 pr-0.5">
                     {hasChildren ? (
                         <button
                             type="button"
@@ -1396,7 +1979,7 @@ const NotebookTreeNode = memo(({
                                 e.stopPropagation();
                                 onToggleExpand(node.id);
                             }}
-                            className={`p-1 rounded-md shrink-0 transition-colors ${
+                            className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-colors ${
                                 isDark ? 'text-gray-400 hover:bg-gray-700 hover:text-white' : 'text-gray-500 hover:bg-gray-200 hover:text-gray-900'
                             }`}
                             title={isExpanded ? 'بستن زیرشاخه‌ها' : 'باز کردن زیرشاخه‌ها'}
@@ -1408,69 +1991,254 @@ const NotebookTreeNode = memo(({
                             )}
                         </button>
                     ) : (
-                        <span className="w-[17px] shrink-0" />
+                        <span className="w-5 h-5 flex items-center justify-center shrink-0">
+                            <span
+                                className="w-1.5 h-1.5 rounded-full opacity-75"
+                                style={{ backgroundColor: accentColor }}
+                            />
+                        </span>
                     )}
 
                     {hasChildren ? (
                         isExpanded ? (
-                            <FaFolderOpen className={`shrink-0 text-[12px] ${isActive ? 'text-blue-500' : node.notebook_type === 'COMPANY' ? 'text-yellow-500' : 'text-blue-400/80'}`} />
+                            <FaFolderOpen className="shrink-0 text-[13px]" style={{ color: accentColor }} />
                         ) : (
-                            <FaFolder className={`shrink-0 text-[12px] ${isActive ? 'text-blue-500' : node.notebook_type === 'COMPANY' ? 'text-yellow-500' : 'text-blue-400/80'}`} />
+                            <FaFolder className="shrink-0 text-[13px]" style={{ color: accentColor }} />
                         )
                     ) : (
-                        <FaHashtag className={`shrink-0 text-[10px] ${isActive ? 'text-blue-500' : isDark ? 'text-gray-600' : 'text-gray-400'}`} />
+                        <FaRegFileAlt
+                            className={`shrink-0 text-[11px] ${isActive ? '' : isDark ? 'text-gray-500' : 'text-gray-400'}`}
+                            style={isActive ? { color: accentColor } : undefined}
+                        />
                     )}
 
-                    <span className="truncate">{node.title}</span>
+                    <span
+                        className={`truncate mr-0.5 ${isActive ? (isDark ? 'text-white' : 'text-gray-900') : ''}`}
+                        title={node.title}
+                    >
+                        {renderHighlightedText(node.title, treeSearch, isDark)}
+                    </span>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
-                    <button
-                        type="button"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onAddSubNotebook(node);
-                        }}
-                        className={`p-1 rounded-md opacity-70 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-all ${
-                            isDark ? 'text-gray-400 hover:text-blue-400 hover:bg-gray-700' : 'text-gray-400 hover:text-blue-600 hover:bg-gray-200'
-                        }`}
-                        title="افزودن زیرشاخه"
-                    >
-                        <FaFolderPlus className="text-[11px]" />
-                    </button>
-
-                    {depth === 0 && (
-                        node.notebook_type === 'COMPANY' ? (
-                            <span className="text-[9px] bg-yellow-500/15 text-yellow-600 px-1.5 py-0.5 rounded-md">شرکتی</span>
-                        ) : (
-                            <span className="text-[9px] bg-blue-500/10 text-blue-500 px-1.5 py-0.5 rounded-md">شخصی</span>
-                        )
+                <div className="flex items-center gap-0.5 shrink-0">
+                    {hasChildren && (
+                        <span
+                            className={`text-[9px] min-w-[16px] h-[16px] px-1 rounded-md flex items-center justify-center font-bold group-hover:hidden ${
+                                isDark ? 'bg-gray-800 text-gray-400' : 'bg-gray-200/80 text-gray-600'
+                            }`}
+                            title={`${node.totalDescendants} زیرشاخه`}
+                        >
+                            {node.totalDescendants}
+                        </span>
                     )}
 
-                    <FaChevronLeft className={`text-[10px] md:hidden ${isDark ? 'text-gray-600' : 'text-gray-400'}`} />
+                    {allowNodeManage && (
+                        <div className="flex items-center gap-0.5 opacity-90 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onStartInlineCreate(node);
+                                }}
+                                className={`p-1 rounded-md transition-colors ${
+                                    isDark ? 'text-gray-400 hover:text-emerald-400 hover:bg-gray-700' : 'text-gray-500 hover:text-emerald-600 hover:bg-gray-200'
+                                }`}
+                                title="افزودن زیرشاخه"
+                            >
+                                <FaPlus className="text-[9px]" />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onEditNode(node);
+                                }}
+                                className={`p-1 rounded-md transition-colors ${
+                                    isDark ? 'text-gray-400 hover:text-blue-400 hover:bg-gray-700' : 'text-gray-500 hover:text-blue-600 hover:bg-gray-200'
+                                }`}
+                                title="تنظیمات و جابه‌جایی"
+                            >
+                                <FaCog className="text-[10px]" />
+                            </button>
+                        </div>
+                    )}
+
+                    <FaChevronLeft className={`text-[9px] md:hidden mr-0.5 ${isDark ? 'text-gray-600' : 'text-gray-400'}`} />
                 </div>
             </div>
 
-            {hasChildren && isExpanded && (
-                <div className="space-y-1">
-                    {node.children.map((child) => (
-                        <NotebookTreeNode
-                            key={child.id}
-                            node={child}
-                            depth={depth + 1}
-                            activeNotebookId={activeNotebookId}
-                            expandedIds={expandedIds}
-                            isDark={isDark}
-                            onSelect={onSelect}
-                            onToggleExpand={onToggleExpand}
-                            onAddSubNotebook={onAddSubNotebook}
-                        />
-                    ))}
+            {(hasChildren || isInlineHere) && (
+                <div className={`tree-collapse ${isExpanded ? 'is-open' : ''}`}>
+                    <div className="tree-collapse-inner">
+                        <div className="mr-[15px] pr-[12px]">
+                            {isInlineHere && (
+                                <InlineCreateRow
+                                    parentNode={node}
+                                    placeholder={`زیرشاخه جدید در «${node.title}»...`}
+                                    accentColor={accentColor}
+                                    isDark={isDark}
+                                    hasConnector
+                                    isLast={!hasChildren}
+                                    onSubmit={onSubmitInlineCreate}
+                                    onCancel={onCancelInlineCreate}
+                                    isSubmitting={isCreatingInline}
+                                />
+                            )}
+                            {hasChildren && node.children.map((child, idx) => (
+                                <NotebookTreeNode
+                                    key={child.id}
+                                    node={child}
+                                    depth={depth + 1}
+                                    isLast={idx === node.children.length - 1}
+                                    activeNotebookId={activeNotebookId}
+                                    expandedIds={expandedIds}
+                                    treeSearch={treeSearch}
+                                    isDark={isDark}
+                                    canManage={canManage}
+                                    userId={userId}
+                                    isAdmin={isAdmin}
+                                    inlineCreateParentId={inlineCreateParentId}
+                                    isCreatingInline={isCreatingInline}
+                                    draggedId={draggedId}
+                                    dropTargetId={dropTargetId}
+                                    dropInvalid={dropInvalid}
+                                    onSelect={onSelect}
+                                    onToggleExpand={onToggleExpand}
+                                    onStartInlineCreate={onStartInlineCreate}
+                                    onCancelInlineCreate={onCancelInlineCreate}
+                                    onSubmitInlineCreate={onSubmitInlineCreate}
+                                    onEditNode={onEditNode}
+                                    onDragStartNode={onDragStartNode}
+                                    onDragOverNode={onDragOverNode}
+                                    onDragLeaveNode={onDragLeaveNode}
+                                    onDropOnNode={onDropOnNode}
+                                    onDragEndNode={onDragEndNode}
+                                />
+                            ))}
+                        </div>
+                    </div>
                 </div>
             )}
         </div>
     );
 });
+
+const TreeSection = ({
+    sectionKey,
+    title,
+    icon: Icon,
+    badgeColorClass,
+    headerAccentClass,
+    nodes,
+    totalCount,
+    isSectionOpen,
+    onToggleSection,
+    canCreate,
+    isAddingRootHere,
+    onStartAddRoot,
+    onCancelAddRoot,
+    onSubmitAddRoot,
+    isCreatingInline,
+    isDraggingNested,
+    isRootDropActive,
+    isRootDropInvalid,
+    onRootDragOver,
+    onRootDragLeave,
+    onRootDrop,
+    isDark,
+    nodeProps
+}) => (
+    <div className="space-y-1">
+        <div className="flex items-center justify-between gap-1 px-1.5 py-1">
+            <button
+                type="button"
+                onClick={() => onToggleSection(sectionKey)}
+                className={`flex items-center gap-1.5 text-[11px] font-black transition-colors min-w-0 ${headerAccentClass}`}
+            >
+                {isSectionOpen ? (
+                    <FaChevronDown className="text-[8px] opacity-70 shrink-0" />
+                ) : (
+                    <FaChevronLeft className="text-[8px] opacity-70 shrink-0" />
+                )}
+                <Icon className="text-[11px] shrink-0" />
+                <span className="truncate">{title}</span>
+                <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold shrink-0 ${badgeColorClass}`}>
+                    {totalCount}
+                </span>
+            </button>
+
+            {canCreate && (
+                <button
+                    type="button"
+                    onClick={() => onStartAddRoot(sectionKey)}
+                    className={`p-1 rounded-lg transition-colors shrink-0 ${
+                        isDark ? 'text-gray-400 hover:text-white hover:bg-gray-800' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200'
+                    }`}
+                    title={`ساخت دفترچه جدید در ${title}`}
+                >
+                    <FaPlus className="text-[10px]" />
+                </button>
+            )}
+        </div>
+
+        <div className={`tree-collapse ${isSectionOpen ? 'is-open' : ''}`}>
+            <div className="tree-collapse-inner">
+                <div className="space-y-0.5 pb-1">
+                    {isDraggingNested && (
+                        <div
+                            onDragOver={onRootDragOver}
+                            onDragLeave={onRootDragLeave}
+                            onDrop={onRootDrop}
+                            className={`mb-1 px-2.5 py-1.5 rounded-xl border border-dashed text-[10px] font-bold text-center transition-colors ${
+                                isRootDropActive
+                                    ? isRootDropInvalid
+                                        ? 'border-red-500 bg-red-500/10 text-red-400'
+                                        : 'border-blue-500 bg-blue-500/15 text-blue-400'
+                                    : isDark
+                                        ? 'border-gray-700 text-gray-400 bg-gray-800/40'
+                                        : 'border-gray-300 text-gray-500 bg-gray-50'
+                            }`}
+                        >
+                            برای انتقال به سطح اصلی {title} اینجا رها کنید
+                        </div>
+                    )}
+
+                    {isAddingRootHere && (
+                        <div className="px-0.5 pb-1">
+                            <InlineCreateRow
+                                parentNode={null}
+                                placeholder={`نام دفترچه جدید در ${title}...`}
+                                accentColor={sectionKey === 'COMPANY' ? '#F59E0B' : '#3B82F6'}
+                                isDark={isDark}
+                                hasConnector={false}
+                                isLast
+                                onSubmit={(val) => onSubmitAddRoot(val, sectionKey)}
+                                onCancel={onCancelAddRoot}
+                                isSubmitting={isCreatingInline}
+                            />
+                        </div>
+                    )}
+
+                    {nodes.length === 0 && !isAddingRootHere ? (
+                        <p className={`text-[10px] px-3 py-2 font-bold ${isDark ? 'text-gray-600' : 'text-gray-400'}`}>
+                            موردی در این بخش نیست.
+                        </p>
+                    ) : (
+                        nodes.map((node, idx) => (
+                            <NotebookTreeNode
+                                key={node.id}
+                                node={node}
+                                depth={0}
+                                isLast={idx === nodes.length - 1}
+                                {...nodeProps}
+                            />
+                        ))
+                    )}
+                </div>
+            </div>
+        </div>
+    </div>
+);
 
 const NoteBubble = memo(({
     entry,
@@ -1695,7 +2463,12 @@ const NoteBubble = memo(({
 
 const NotebookScreen = () => {
     const dispatch = useDispatch();
-    const { notebooks, currentEntries, loading } = useSelector((state) => state.notebook);
+    const {
+        notebooks,
+        currentEntries,
+        loading,
+        entriesLoading = false
+    } = useSelector((state) => state.notebook);
     const mode = useSelector((state) => state.theme?.mode || 'dark');
 
     const { userInfo } = useSelector((state) => state.userLogin);
@@ -1706,26 +2479,43 @@ const NotebookScreen = () => {
     const [activeNotebook, setActiveNotebook] = useState(null);
     const [inputText, setInputText] = useState('');
 
-    const [newNotebookTitle, setNewNotebookTitle] = useState('');
-    const [newNotebookType, setNewNotebookType] = useState('PERSONAL');
-    const [newNotebookParent, setNewNotebookParent] = useState('');
+    const [treeSearch, setTreeSearch] = useState('');
+    const [treeFilter, setTreeFilter] = useState('ALL');
+    const [openSections, setOpenSections] = useState({ COMPANY: true, PERSONAL: true });
+    const [showSubStripExpanded, setShowSubStripExpanded] = useState(false);
 
-    const [isEditingNotebook, setIsEditingNotebook] = useState(false);
-    const [editNbTitle, setEditNbTitle] = useState('');
-    const [editNbType, setEditNbType] = useState('PERSONAL');
-    const [editNbParent, setEditNbParent] = useState('');
+    const [inlineCreateParentId, setInlineCreateParentId] = useState(null);
+    const [inlineCreateRootSection, setInlineCreateRootSection] = useState(null);
+    const [isCreatingInline, setIsCreatingInline] = useState(false);
 
-    const [isAddingSubNotebook, setIsAddingSubNotebook] = useState(false);
-    const [inlineSubTitle, setInlineSubTitle] = useState('');
-    const [isCreatingInlineSub, setIsCreatingInlineSub] = useState(false);
+    const [modalState, setModalState] = useState({
+        isOpen: false,
+        mode: 'create',
+        targetNotebook: null,
+        initialParentId: null,
+        initialType: 'PERSONAL'
+    });
+    const [isModalSubmitting, setIsModalSubmitting] = useState(false);
+
+    const [confirmState, setConfirmState] = useState({
+        isOpen: false,
+        title: '',
+        message: '',
+        onConfirm: null
+    });
+
+    const [toast, setToast] = useState(null);
+    const toastTimerRef = useRef(null);
+
+    const [draggedId, setDraggedId] = useState(null);
+    const [dropTargetId, setDropTargetId] = useState(null);
+    const [dropInvalid, setDropInvalid] = useState(false);
+    const [rootDropSection, setRootDropSection] = useState(null);
 
     const [searchQuery, setSearchQuery] = useState('');
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [isReadingMode, setIsReadingMode] = useState(false);
-
     const [isSending, setIsSending] = useState(false);
-    const [isCreatingNb, setIsCreatingNb] = useState(false);
-    const [isUpdatingNb, setIsUpdatingNb] = useState(false);
 
     const [selectedFile, setSelectedFile] = useState(null);
     const [showScrollBottom, setShowScrollBottom] = useState(false);
@@ -1743,7 +2533,6 @@ const NotebookScreen = () => {
     });
 
     const fileInputRef = useRef(null);
-    const newNotebookInputRef = useRef(null);
     const messagesContainerRef = useRef(null);
     const composerContainerRef = useRef(null);
     const quillRef = useRef(null);
@@ -1776,21 +2565,76 @@ const NotebookScreen = () => {
     const startYRef = useRef(0);
     const startHeightRef = useRef(180);
 
-    const { roots: notebookTree, map: notebookTreeMap } = useMemo(
-        () => buildNotebookTree(notebooks),
+    const notify = useCallback((message, type = 'error') => {
+        if (toastTimerRef.current) {
+            clearTimeout(toastTimerRef.current);
+        }
+        setToast({ message, type });
+        toastTimerRef.current = setTimeout(() => {
+            setToast(null);
+        }, 3500);
+    }, []);
+
+    useEffect(() => () => {
+        if (toastTimerRef.current) {
+            clearTimeout(toastTimerRef.current);
+        }
+    }, []);
+
+    const notebooksById = useMemo(
+        () => new Map(notebooks.map((nb) => [nb.id, nb])),
         [notebooks]
     );
 
-    const createParentOptions = useMemo(
-        () => getFlattenedTreeOptions(notebooks),
+    const companyList = useMemo(
+        () => notebooks.filter((nb) => nb.notebook_type === 'COMPANY'),
         [notebooks]
     );
 
-    const editParentOptions = useMemo(() => {
-        if (!activeNotebook) return [];
-        const excluded = getDescendantIds(notebooks, activeNotebook.id);
-        return getFlattenedTreeOptions(notebooks, excluded);
-    }, [notebooks, activeNotebook]);
+    const personalList = useMemo(
+        () => notebooks.filter((nb) => nb.notebook_type === 'PERSONAL'),
+        [notebooks]
+    );
+
+    const fullTreeMap = useMemo(
+        () => buildNotebookTree(notebooks).map,
+        [notebooks]
+    );
+
+    const companyTree = useMemo(
+        () => buildNotebookTree(companyList).roots,
+        [companyList]
+    );
+
+    const personalTree = useMemo(
+        () => buildNotebookTree(personalList).roots,
+        [personalList]
+    );
+
+    const filteredCompany = useMemo(
+        () => filterNotebookTree(companyTree, treeSearch),
+        [companyTree, treeSearch]
+    );
+
+    const filteredPersonal = useMemo(
+        () => filterNotebookTree(personalTree, treeSearch),
+        [personalTree, treeSearch]
+    );
+
+    const effectiveExpandedIds = useMemo(() => {
+        if (!treeSearch.trim()) return expandedIds;
+        const merged = new Set(expandedIds);
+        filteredCompany.matchedExpandIds.forEach((id) => merged.add(id));
+        filteredPersonal.matchedExpandIds.forEach((id) => merged.add(id));
+        return merged;
+    }, [treeSearch, expandedIds, filteredCompany.matchedExpandIds, filteredPersonal.matchedExpandIds]);
+
+    const allExpandableIds = useMemo(
+        () => collectExpandableIds(notebooks),
+        [notebooks]
+    );
+
+    const isAllExpanded = allExpandableIds.size > 0 && Array.from(allExpandableIds).every((id) => expandedIds.has(id));
 
     const breadcrumbs = useMemo(
         () => (activeNotebook ? getBreadcrumbPath(notebooks, activeNotebook.id) : []),
@@ -1798,11 +2642,19 @@ const NotebookScreen = () => {
     );
 
     const directChildren = useMemo(
-        () => (activeNotebook ? notebookTreeMap.get(activeNotebook.id)?.children || [] : []),
-        [notebookTreeMap, activeNotebook]
+        () => (activeNotebook ? fullTreeMap.get(activeNotebook.id)?.children || [] : []),
+        [fullTreeMap, activeNotebook]
     );
 
     const activeNotebookId = activeNotebook?.id ?? null;
+    const activeAccentColor = activeNotebook
+        ? resolveNotebookColor(activeNotebook.color, activeNotebook.notebook_type)
+        : '#3B82F6';
+
+    const showCompanySection = (isAdmin || companyList.length > 0) && (treeFilter === 'ALL' || treeFilter === 'COMPANY');
+    const showPersonalSection = treeFilter === 'ALL' || treeFilter === 'PERSONAL';
+
+    const draggedNb = draggedId !== null ? notebooksById.get(draggedId) : null;
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
@@ -1883,13 +2735,16 @@ const NotebookScreen = () => {
     useEffect(() => {
         if (activeNotebookId !== null) {
             stopAllVoiceInputs();
-            dispatch(fetchNoteEntries(activeNotebookId));
-            setIsEditingNotebook(false);
-            setIsAddingSubNotebook(false);
-            setInlineSubTitle('');
+            const promise = dispatch(fetchNoteEntries(activeNotebookId));
             setSearchQuery('');
             setIsSearchOpen(false);
             setShowScrollBottom(false);
+            setShowSubStripExpanded(false);
+            return () => {
+                if (promise && typeof promise.abort === 'function') {
+                    promise.abort();
+                }
+            };
         }
     }, [activeNotebookId, dispatch]);
 
@@ -1915,8 +2770,6 @@ const NotebookScreen = () => {
             const next = !prev;
             if (next) {
                 stopAllVoiceInputs();
-                setIsEditingNotebook(false);
-                setIsAddingSubNotebook(false);
                 setIsSearchOpen(false);
             }
             return next;
@@ -2035,11 +2888,11 @@ const NotebookScreen = () => {
     const handleNavigateNotebook = useCallback((targetId) => {
         const target = notebooks.find((nb) => nb.id === targetId);
         if (!target) {
-            alert('دفترچه مقصد یافت نشد یا ممکن است حذف شده باشد.');
+            notify('دفترچه مقصد یافت نشد یا حذف شده است.');
             return;
         }
         handleSelectNotebook(target);
-    }, [notebooks, handleSelectNotebook]);
+    }, [notebooks, handleSelectNotebook, notify]);
 
     const handleToggleExpand = useCallback((notebookId) => {
         const key = String(notebookId);
@@ -2054,20 +2907,287 @@ const NotebookScreen = () => {
         });
     }, []);
 
-    const handlePrepareSubNotebook = useCallback((parentNb) => {
-        setNewNotebookParent(String(parentNb.id));
-        if (isAdmin) {
-            setNewNotebookType(parentNb.notebook_type || 'PERSONAL');
+    const handleToggleExpandAll = () => {
+        if (isAllExpanded) {
+            setExpandedIds(new Set());
+        } else {
+            setExpandedIds(new Set(allExpandableIds));
         }
+    };
+
+    const handleToggleSection = useCallback((sectionKey) => {
+        setOpenSections((prev) => ({
+            ...prev,
+            [sectionKey]: !prev[sectionKey]
+        }));
+    }, []);
+
+    const handleStartInlineCreate = useCallback((parentNode) => {
+        setInlineCreateRootSection(null);
+        setInlineCreateParentId(parentNode.id);
         setExpandedIds((prev) => {
             const next = new Set(prev);
-            next.add(String(parentNb.id));
+            next.add(String(parentNode.id));
             return next;
         });
-        setTimeout(() => {
-            newNotebookInputRef.current?.focus();
-        }, 0);
-    }, [isAdmin]);
+        setOpenSections((prev) => ({
+            ...prev,
+            [parentNode.notebook_type || 'PERSONAL']: true
+        }));
+    }, []);
+
+    const handleCancelInlineCreate = useCallback(() => {
+        setInlineCreateParentId(null);
+        setInlineCreateRootSection(null);
+    }, []);
+
+    const handleStartAddRoot = useCallback((sectionKey) => {
+        setInlineCreateParentId(null);
+        setInlineCreateRootSection(sectionKey);
+        setOpenSections((prev) => ({
+            ...prev,
+            [sectionKey]: true
+        }));
+    }, []);
+
+    const handleSubmitInlineCreate = useCallback((title, parentNode) => {
+        setIsCreatingInline(true);
+        const type = parentNode.notebook_type || 'PERSONAL';
+        dispatch(createNotebook({
+            title,
+            notebook_type: type,
+            parent: parentNode.id,
+            color: resolveNotebookColor(parentNode.color, type)
+        })).then((action) => {
+            setIsCreatingInline(false);
+            if (action.meta.requestStatus === 'fulfilled') {
+                setInlineCreateParentId(null);
+                setExpandedIds((prev) => {
+                    const next = new Set(prev);
+                    next.add(String(parentNode.id));
+                    return next;
+                });
+                notify(`«${title}» ساخته شد.`, 'success');
+            } else {
+                notify(getErrorMessage(action.payload));
+            }
+        });
+    }, [dispatch, notify]);
+
+    const handleSubmitAddRoot = useCallback((title, sectionKey) => {
+        setIsCreatingInline(true);
+        dispatch(createNotebook({
+            title,
+            notebook_type: sectionKey,
+            parent: null,
+            color: sectionKey === 'COMPANY' ? '#F59E0B' : '#3B82F6'
+        })).then((action) => {
+            setIsCreatingInline(false);
+            if (action.meta.requestStatus === 'fulfilled') {
+                setInlineCreateRootSection(null);
+                notify(`«${title}» ساخته شد.`, 'success');
+            } else {
+                notify(getErrorMessage(action.payload));
+            }
+        });
+    }, [dispatch, notify]);
+
+    const openCreateModal = useCallback((initialParentId = null, initialType = 'PERSONAL') => {
+        setModalState({
+            isOpen: true,
+            mode: 'create',
+            targetNotebook: null,
+            initialParentId,
+            initialType
+        });
+    }, []);
+
+    const openEditModal = useCallback((notebook) => {
+        setModalState({
+            isOpen: true,
+            mode: 'edit',
+            targetNotebook: notebook,
+            initialParentId: notebook.parent,
+            initialType: notebook.notebook_type || 'PERSONAL'
+        });
+    }, []);
+
+    const closeModal = useCallback(() => {
+        setModalState((prev) => ({ ...prev, isOpen: false }));
+    }, []);
+
+    const handleModalSubmit = useCallback((formValues) => {
+        setIsModalSubmitting(true);
+        if (modalState.mode === 'edit' && modalState.targetNotebook) {
+            const targetId = modalState.targetNotebook.id;
+            dispatch(updateNotebook({
+                notebookId: targetId,
+                data: formValues
+            })).then((action) => {
+                setIsModalSubmitting(false);
+                if (action.meta.requestStatus === 'fulfilled') {
+                    if (activeNotebook?.id === targetId) {
+                        setActiveNotebook(action.payload);
+                    }
+                    if (formValues.parent !== null) {
+                        expandAncestors(notebooks, formValues.parent);
+                        setExpandedIds((prev) => {
+                            const next = new Set(prev);
+                            next.add(String(formValues.parent));
+                            return next;
+                        });
+                    }
+                    closeModal();
+                    notify('تغییرات دفترچه ذخیره شد.', 'success');
+                } else {
+                    notify(getErrorMessage(action.payload));
+                }
+            });
+        } else {
+            dispatch(createNotebook(formValues)).then((action) => {
+                setIsModalSubmitting(false);
+                if (action.meta.requestStatus === 'fulfilled') {
+                    if (formValues.parent !== null) {
+                        setExpandedIds((prev) => {
+                            const next = new Set(prev);
+                            next.add(String(formValues.parent));
+                            return next;
+                        });
+                    }
+                    setOpenSections((prev) => ({
+                        ...prev,
+                        [formValues.notebook_type]: true
+                    }));
+                    handleSelectNotebook(action.payload);
+                    closeModal();
+                    notify(`«${formValues.title}» ساخته شد.`, 'success');
+                } else {
+                    notify(getErrorMessage(action.payload));
+                }
+            });
+        }
+    }, [modalState, dispatch, activeNotebook, notebooks, expandAncestors, closeModal, handleSelectNotebook, notify]);
+
+    const canDropOnNode = useCallback((sourceId, targetNode) => {
+        if (!sourceId || !targetNode || sourceId === targetNode.id) return false;
+        const source = notebooksById.get(sourceId);
+        if (!source) return false;
+        if (source.notebook_type !== targetNode.notebook_type) return false;
+        if (source.parent === targetNode.id) return false;
+        const descendants = getDescendantIds(notebooks, sourceId);
+        return !descendants.has(targetNode.id);
+    }, [notebooksById, notebooks]);
+
+    const handleDragStartNode = useCallback((e, node) => {
+        setDraggedId(node.id);
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(node.id));
+    }, []);
+
+    const handleDragOverNode = useCallback((e, targetNode) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const valid = canDropOnNode(draggedId, targetNode);
+        e.dataTransfer.dropEffect = valid ? 'move' : 'none';
+        if (dropTargetId !== targetNode.id || dropInvalid !== !valid) {
+            setDropTargetId(targetNode.id);
+            setDropInvalid(!valid);
+        }
+    }, [canDropOnNode, draggedId, dropTargetId, dropInvalid]);
+
+    const handleDragLeaveNode = useCallback((e, targetNode) => {
+        e.stopPropagation();
+        if (dropTargetId === targetNode.id && !e.currentTarget.contains(e.relatedTarget)) {
+            setDropTargetId(null);
+            setDropInvalid(false);
+        }
+    }, [dropTargetId]);
+
+    const handleDragEndNode = useCallback(() => {
+        setDraggedId(null);
+        setDropTargetId(null);
+        setDropInvalid(false);
+        setRootDropSection(null);
+    }, []);
+
+    const handleDropOnNode = useCallback((e, targetNode) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const sourceId = draggedId || Number(e.dataTransfer.getData('text/plain'));
+        setDropTargetId(null);
+        setDropInvalid(false);
+        setRootDropSection(null);
+        setDraggedId(null);
+
+        if (!canDropOnNode(sourceId, targetNode)) {
+            const source = notebooksById.get(sourceId);
+            if (source && source.notebook_type !== targetNode.notebook_type) {
+                notify('جابه‌جایی بین دفترچه شخصی و شرکتی مجاز نیست.');
+            }
+            return;
+        }
+
+        const source = notebooksById.get(sourceId);
+        dispatch(updateNotebook({
+            notebookId: source.id,
+            data: {
+                title: source.title,
+                notebook_type: source.notebook_type,
+                parent: targetNode.id,
+                color: source.color
+            }
+        })).then((action) => {
+            if (action.meta.requestStatus === 'fulfilled') {
+                setExpandedIds((prev) => {
+                    const next = new Set(prev);
+                    next.add(String(targetNode.id));
+                    return next;
+                });
+                notify(`«${source.title}» به زیر «${targetNode.title}» منتقل شد.`, 'success');
+            } else {
+                notify(getErrorMessage(action.payload));
+            }
+        });
+    }, [draggedId, canDropOnNode, notebooksById, dispatch, notify]);
+
+    const handleRootDragOver = useCallback((e, sectionKey) => {
+        e.preventDefault();
+        const valid = Boolean(draggedNb && draggedNb.notebook_type === sectionKey && draggedNb.parent !== null);
+        e.dataTransfer.dropEffect = valid ? 'move' : 'none';
+        setRootDropSection(sectionKey);
+    }, [draggedNb]);
+
+    const handleRootDrop = useCallback((e, sectionKey) => {
+        e.preventDefault();
+        const sourceId = draggedId || Number(e.dataTransfer.getData('text/plain'));
+        const source = notebooksById.get(sourceId);
+        setRootDropSection(null);
+        setDropTargetId(null);
+        setDropInvalid(false);
+        setDraggedId(null);
+
+        if (!source || source.parent === null) return;
+        if (source.notebook_type !== sectionKey) {
+            notify('جابه‌جایی بین دفترچه شخصی و شرکتی مجاز نیست.');
+            return;
+        }
+
+        dispatch(updateNotebook({
+            notebookId: source.id,
+            data: {
+                title: source.title,
+                notebook_type: source.notebook_type,
+                parent: null,
+                color: source.color
+            }
+        })).then((action) => {
+            if (action.meta.requestStatus === 'fulfilled') {
+                notify(`«${source.title}» به سطح اصلی منتقل شد.`, 'success');
+            } else {
+                notify(getErrorMessage(action.payload));
+            }
+        });
+    }, [draggedId, notebooksById, dispatch, notify]);
 
     const handleBackToList = () => {
         stopAllVoiceInputs();
@@ -2104,7 +3224,7 @@ const NotebookScreen = () => {
         dispatch(createNoteEntry({ notebookId: activeNotebook.id, formData })).then((action) => {
             setIsSending(false);
             if (action.meta.requestStatus !== 'fulfilled') {
-                alert('خطا در ارسال پیام: ' + getErrorMessage(action.payload));
+                notify('خطا در ارسال پیام: ' + getErrorMessage(action.payload));
             } else {
                 setInputText('');
                 handleRemoveSelectedFile();
@@ -2126,117 +3246,31 @@ const NotebookScreen = () => {
         }
     };
 
-    const handleCreateNotebook = (e) => {
-        e.preventDefault();
-        if (!newNotebookTitle.trim()) return;
-
-        const parentId = newNotebookParent ? Number(newNotebookParent) : null;
-        setIsCreatingNb(true);
-        dispatch(createNotebook({
-            title: newNotebookTitle.trim(),
-            notebook_type: newNotebookType,
-            parent: parentId
-        })).then((action) => {
-            setIsCreatingNb(false);
-            if (action.meta.requestStatus !== 'fulfilled') {
-                alert('خطا در ساخت دفترچه: ' + getErrorMessage(action.payload));
-            } else {
-                if (parentId !== null) {
-                    setExpandedIds((prev) => {
-                        const next = new Set(prev);
-                        next.add(String(parentId));
-                        return next;
-                    });
-                }
-                setNewNotebookTitle('');
-                setNewNotebookType('PERSONAL');
-                setNewNotebookParent('');
-            }
-        });
-    };
-
-    const handleCreateInlineSubNotebook = (e) => {
-        e.preventDefault();
-        if (!inlineSubTitle.trim() || !activeNotebook || isCreatingInlineSub) return;
-
-        setIsCreatingInlineSub(true);
-        dispatch(createNotebook({
-            title: inlineSubTitle.trim(),
-            notebook_type: activeNotebook.notebook_type || 'PERSONAL',
-            parent: activeNotebook.id
-        })).then((action) => {
-            setIsCreatingInlineSub(false);
-            if (action.meta.requestStatus === 'fulfilled') {
-                setInlineSubTitle('');
-                setIsAddingSubNotebook(false);
-                setExpandedIds((prev) => {
-                    const next = new Set(prev);
-                    next.add(String(activeNotebook.id));
-                    return next;
-                });
-            } else {
-                alert('خطا در ساخت زیرشاخه: ' + getErrorMessage(action.payload));
-            }
-        });
-    };
-
-    const handleStartEditNotebook = () => {
-        setEditNbTitle(activeNotebook.title);
-        setEditNbType(activeNotebook.notebook_type);
-        setEditNbParent(activeNotebook.parent ? String(activeNotebook.parent) : '');
-        setIsEditingNotebook(true);
-        setIsAddingSubNotebook(false);
-        setIsSearchOpen(false);
-    };
-
-    const handleSaveNotebookUpdate = () => {
-        if (!editNbTitle.trim()) return;
-
-        const parsedParent = editNbParent === '' ? null : Number(editNbParent);
-        setIsUpdatingNb(true);
-        dispatch(updateNotebook({
-            notebookId: activeNotebook.id,
-            data: {
-                title: editNbTitle.trim(),
-                notebook_type: editNbType,
-                parent: parsedParent
-            }
-        })).then((action) => {
-            setIsUpdatingNb(false);
-            if (action.meta.requestStatus === 'fulfilled') {
-                setActiveNotebook(action.payload);
-                if (parsedParent !== null) {
-                    expandAncestors(notebooks, parsedParent);
-                    setExpandedIds((prev) => {
-                        const next = new Set(prev);
-                        next.add(String(parsedParent));
-                        return next;
-                    });
-                }
-                setIsEditingNotebook(false);
-            } else {
-                alert('خطا در ویرایش دفترچه: ' + getErrorMessage(action.payload));
-            }
-        });
-    };
-
     const handleDeleteNotebook = () => {
+        if (!activeNotebook) return;
         const descendantIds = getDescendantIds(notebooks, activeNotebook.id);
         const childCount = descendantIds.size - 1;
         const message = childCount > 0
-            ? `آیا از حذف «${activeNotebook.title}» به همراه ${childCount} زیرشاخه و تمام محتویات آن‌ها اطمینان دارید؟ این عمل غیرقابل بازگشت است.`
-            : 'آیا از حذف این دفترچه و تمام محتویات آن اطمینان دارید؟ این عمل غیرقابل بازگشت است.';
+            ? `دفترچه «${activeNotebook.title}» به همراه ${childCount} زیرشاخه و تمام محتویات آن‌ها به‌صورت کامل حذف می‌شود. ادامه می‌دهید؟`
+            : `دفترچه «${activeNotebook.title}» و تمام یادداشت‌های آن حذف می‌شود. ادامه می‌دهید؟`;
 
-        if (window.confirm(message)) {
-            dispatch(deleteNotebook(activeNotebook.id)).then((action) => {
-                if (action.meta.requestStatus === 'fulfilled') {
-                    dispatch(fetchNotebooks());
-                    handleBackToList();
-                } else {
-                    alert('خطا در حذف دفترچه: ' + getErrorMessage(action.payload));
-                }
-            });
-        }
+        setConfirmState({
+            isOpen: true,
+            title: 'حذف دفترچه',
+            message,
+            onConfirm: () => {
+                setConfirmState((prev) => ({ ...prev, isOpen: false }));
+                dispatch(deleteNotebook(activeNotebook.id)).then((action) => {
+                    if (action.meta.requestStatus === 'fulfilled') {
+                        dispatch(fetchNotebooks());
+                        handleBackToList();
+                        notify('دفترچه حذف شد.', 'success');
+                    } else {
+                        notify('خطا در حذف دفترچه: ' + getErrorMessage(action.payload));
+                    }
+                });
+            }
+        });
     };
 
     const handleEditNote = useCallback((entryId, newContent, onSuccess) => {
@@ -2244,21 +3278,27 @@ const NotebookScreen = () => {
             if (action.meta.requestStatus === 'fulfilled') {
                 if (onSuccess) onSuccess();
             } else {
-                alert('خطا در ویرایش پیام.');
+                notify('خطا در ویرایش یادداشت.');
                 throw new Error('Edit failed');
             }
         });
-    }, [dispatch]);
+    }, [dispatch, notify]);
 
     const handleDeleteNote = useCallback((entryId) => {
-        if (window.confirm('آیا از حذف این یادداشت/بایگانی مطمئن هستید؟')) {
-            dispatch(deleteNoteEntry(entryId)).then((action) => {
-                if (action.meta.requestStatus !== 'fulfilled') {
-                    alert('خطا در حذف پیام: ' + getErrorMessage(action.payload));
-                }
-            });
-        }
-    }, [dispatch]);
+        setConfirmState({
+            isOpen: true,
+            title: 'حذف یادداشت',
+            message: 'آیا از حذف این یادداشت یا بایگانی مطمئن هستید؟',
+            onConfirm: () => {
+                setConfirmState((prev) => ({ ...prev, isOpen: false }));
+                dispatch(deleteNoteEntry(entryId)).then((action) => {
+                    if (action.meta.requestStatus !== 'fulfilled') {
+                        notify('خطا در حذف پیام: ' + getErrorMessage(action.payload));
+                    }
+                });
+            }
+        });
+    }, [dispatch, notify]);
 
     const stripHTML = (html) => (html || '').replace(/<[^>]*>?/gm, ' ').replace(/&nbsp;/gi, ' ');
 
@@ -2267,134 +3307,252 @@ const NotebookScreen = () => {
     );
 
     const canManageNotebook = activeNotebook && (isAdmin || activeNotebook.user === userInfo?.id);
-    const selectedParentObj = newNotebookParent
-        ? notebooks.find((nb) => String(nb.id) === newNotebookParent)
-        : null;
+    const showSubHubGrid = directChildren.length > 0 && filteredEntries.length === 0 && !entriesLoading && !searchQuery;
+
+    const sharedNodeProps = {
+        activeNotebookId,
+        expandedIds: effectiveExpandedIds,
+        treeSearch,
+        isDark,
+        canManage: true,
+        userId: userInfo?.id,
+        isAdmin,
+        inlineCreateParentId,
+        isCreatingInline,
+        draggedId,
+        dropTargetId,
+        dropInvalid,
+        onSelect: handleSelectNotebook,
+        onToggleExpand: handleToggleExpand,
+        onStartInlineCreate: handleStartInlineCreate,
+        onCancelInlineCreate: handleCancelInlineCreate,
+        onSubmitInlineCreate: handleSubmitInlineCreate,
+        onEditNode: openEditModal,
+        onDragStartNode: handleDragStartNode,
+        onDragOverNode: handleDragOverNode,
+        onDragLeaveNode: handleDragLeaveNode,
+        onDropOnNode: handleDropOnNode,
+        onDragEndNode: handleDragEndNode
+    };
 
     return (
         <div
             dir="rtl"
-            className={`h-full flex-1 min-h-0 w-full flex flex-col overflow-hidden transition-colors duration-200 ${
+            className={`h-full flex-1 min-h-0 w-full flex flex-col overflow-hidden transition-colors duration-200 relative ${
                 isDark ? 'bg-gray-950 text-gray-100' : 'bg-gray-50 text-gray-900'
             }`}
         >
             <style>{getCustomScrollbarStyle(isDark)}</style>
 
+            {toast && (
+                <div
+                    className={`fixed top-4 left-1/2 -translate-x-1/2 z-[150] px-4 py-2 rounded-xl shadow-xl border text-xs font-bold flex items-center gap-2 backdrop-blur-md transition-all ${
+                        toast.type === 'success'
+                            ? isDark
+                                ? 'bg-emerald-950/90 border-emerald-500/40 text-emerald-300'
+                                : 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                            : isDark
+                                ? 'bg-red-950/90 border-red-500/40 text-red-300'
+                                : 'bg-red-50 border-red-300 text-red-800'
+                    }`}
+                >
+                    <span>{toast.message}</span>
+                    <button
+                        type="button"
+                        onClick={() => setToast(null)}
+                        className="opacity-70 hover:opacity-100"
+                    >
+                        <FaTimes className="text-[10px]" />
+                    </button>
+                </div>
+            )}
+
             <div className="flex flex-1 min-h-0 w-full overflow-hidden">
-                <div className={`${isReadingMode ? 'hidden' : activeNotebook ? 'hidden md:flex' : 'flex'} w-full md:w-80 flex-col shrink-0 min-h-0 transition-colors duration-200 border-l ${
-                    isDark ? 'bg-gray-900/90 border-gray-800' : 'bg-white border-gray-200 shadow-sm'
+                <div className={`${isReadingMode ? 'hidden' : activeNotebook ? 'hidden md:flex' : 'flex'} w-full md:w-[310px] flex-col shrink-0 min-h-0 transition-colors duration-200 border-l ${
+                    isDark ? 'bg-gray-900/95 border-gray-800' : 'bg-white border-gray-200 shadow-sm'
                 }`}>
-                    <div className={`px-3.5 py-2.5 md:p-5 font-black text-sm md:text-lg border-b flex items-center justify-between shrink-0 ${
+                    <div className={`px-3.5 py-2.5 md:px-4 md:py-3.5 border-b flex items-center justify-between gap-2 shrink-0 ${
                         isDark ? 'border-gray-800 text-white' : 'border-gray-100 text-gray-800'
                     }`}>
-                        <div className="flex items-center gap-2">
-                            <FaBookOpen className="text-blue-500 text-base md:text-xl" />
-                            <span>مدیریت دفترچه‌ها</span>
-                        </div>
-                        <span className={`text-[10px] md:text-[11px] font-bold px-2 py-0.5 rounded-full ${isDark ? 'bg-gray-800 text-gray-400' : 'bg-gray-100 text-gray-500'}`}>
-                            {notebooks.length} مورد
-                        </span>
-                    </div>
-
-                    <form onSubmit={handleCreateNotebook} className={`p-2.5 md:p-3.5 border-b flex flex-col gap-2 shrink-0 ${isDark ? 'border-gray-800' : 'border-gray-100'}`}>
-                        {isAdmin && (
-                            <div className="flex items-center gap-4 px-1">
-                                <label className="flex items-center gap-1.5 text-xs font-bold cursor-pointer select-none">
-                                    <input type="radio" value="PERSONAL" checked={newNotebookType === 'PERSONAL'} onChange={(e) => setNewNotebookType(e.target.value)} className="accent-blue-500" />
-                                    <span className={isDark ? 'text-gray-300' : 'text-gray-700'}>دفترچه شخصی</span>
-                                </label>
-                                <label className="flex items-center gap-1.5 text-xs font-bold cursor-pointer select-none">
-                                    <input type="radio" value="COMPANY" checked={newNotebookType === 'COMPANY'} onChange={(e) => setNewNotebookType(e.target.value)} className="accent-yellow-500" />
-                                    <span className={isDark ? 'text-gray-300' : 'text-gray-700'}>بایگانی شرکتی</span>
-                                </label>
+                        <div className="flex items-center gap-2 min-w-0">
+                            <div className={`p-1.5 rounded-lg shrink-0 ${isDark ? 'bg-blue-500/15 text-blue-400' : 'bg-blue-50 text-blue-600'}`}>
+                                <FaBookOpen className="text-sm md:text-base" />
                             </div>
-                        )}
+                            <span className="font-black text-sm md:text-base truncate">دفترچه‌ها</span>
+                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${isDark ? 'bg-gray-800 text-gray-400' : 'bg-gray-100 text-gray-500'}`}>
+                                {notebooks.length}
+                            </span>
+                        </div>
 
-                        {selectedParentObj ? (
-                            <div className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold ${
-                                isDark ? 'bg-blue-950/40 border-blue-500/30 text-blue-300' : 'bg-blue-50 border-blue-200 text-blue-700'
-                            }`}>
-                                <span className="truncate flex items-center gap-1.5">
-                                    <FaFolder className="shrink-0 text-[10px]" />
-                                    <span className="truncate">زیرشاخه: {selectedParentObj.title}</span>
-                                </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                            {allExpandableIds.size > 0 && (
                                 <button
                                     type="button"
-                                    onClick={() => setNewNotebookParent('')}
+                                    onClick={handleToggleExpandAll}
+                                    className={`p-1.5 rounded-lg transition-colors ${
+                                        isDark ? 'text-gray-400 hover:text-white hover:bg-gray-800' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'
+                                    }`}
+                                    title={isAllExpanded ? 'بستن همه شاخه‌ها' : 'باز کردن همه شاخه‌ها'}
+                                >
+                                    {isAllExpanded ? (
+                                        <FaAngleDoubleUp className="text-xs" />
+                                    ) : (
+                                        <FaAngleDoubleDown className="text-xs" />
+                                    )}
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => openCreateModal(null, treeFilter === 'COMPANY' && isAdmin ? 'COMPANY' : 'PERSONAL')}
+                                className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-[11px] font-bold flex items-center gap-1 transition-colors shadow-sm active:scale-95"
+                                title="ساخت دفترچه جدید"
+                            >
+                                <FaPlus className="text-[10px]" />
+                                <span>جدید</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className={`px-2.5 py-2 border-b space-y-2 shrink-0 ${isDark ? 'border-gray-800/80' : 'border-gray-100'}`}>
+                        <div className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border transition-colors ${
+                            isDark
+                                ? 'bg-gray-800/70 border-gray-700/80 focus-within:border-blue-500/60'
+                                : 'bg-gray-50 border-gray-200 focus-within:border-blue-400'
+                        }`}>
+                            <FaSearch className="text-gray-400 text-[11px] shrink-0" />
+                            <input
+                                type="text"
+                                value={treeSearch}
+                                onChange={(e) => setTreeSearch(e.target.value)}
+                                placeholder="فیلتر در درخت دفترچه‌ها..."
+                                className={`bg-transparent border-none focus:outline-none text-xs font-medium flex-1 min-w-0 ${
+                                    isDark ? 'text-white placeholder-gray-500' : 'text-gray-900 placeholder-gray-400'
+                                }`}
+                            />
+                            {treeSearch && (
+                                <button
+                                    type="button"
+                                    onClick={() => setTreeSearch('')}
                                     className="text-gray-400 hover:text-red-500 shrink-0"
-                                    title="لغو انتخاب والد"
                                 >
                                     <FaTimes className="text-[10px]" />
                                 </button>
-                            </div>
-                        ) : createParentOptions.length > 0 && (
-                            <select
-                                value={newNotebookParent}
-                                onChange={(e) => setNewNotebookParent(e.target.value)}
-                                className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-bold border focus:outline-none focus:ring-2 focus:ring-blue-500/40 ${
-                                    isDark ? 'bg-gray-800/80 text-gray-200 border-gray-700' : 'bg-gray-50 text-gray-700 border-gray-200'
-                                }`}
-                            >
-                                <option value="" className={isDark ? 'bg-gray-800 text-gray-100' : 'bg-white text-gray-900'}>
-                                    والد: بدون والد (سطح اصلی)
-                                </option>
-                                {createParentOptions.map(({ notebook, depth }) => (
-                                    <option
-                                        key={notebook.id}
-                                        value={notebook.id}
-                                        className={isDark ? 'bg-gray-800 text-gray-100' : 'bg-white text-gray-900'}
-                                    >
-                                        {`${'— '.repeat(Math.min(depth, 5))}${notebook.title}`}
-                                    </option>
-                                ))}
-                            </select>
-                        )}
-
-                        <div className="relative">
-                            <input
-                                ref={newNotebookInputRef}
-                                type="text"
-                                value={newNotebookTitle}
-                                onChange={(e) => setNewNotebookTitle(e.target.value)}
-                                placeholder={selectedParentObj ? `نام زیرشاخه جدید در «${selectedParentObj.title}»...` : 'نام دفترچه جدید...'}
-                                className={`w-full py-2 md:py-2.5 pl-10 pr-3 rounded-xl text-xs font-bold border transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/50 ${
-                                    isDark ? 'bg-gray-800/80 text-white border-gray-700 placeholder-gray-500' : 'bg-gray-50 text-gray-900 border-gray-200 placeholder-gray-400'
-                                }`}
-                            />
-                            <button
-                                type="submit"
-                                disabled={isCreatingNb}
-                                className={`absolute left-1.5 top-1/2 transform -translate-y-1/2 p-1.5 md:p-2 rounded-lg transition-colors ${
-                                    isDark ? 'text-blue-400 hover:text-white hover:bg-blue-600' : 'text-blue-600 hover:text-white hover:bg-blue-500'
-                                } ${isCreatingNb ? 'opacity-50 cursor-not-allowed' : ''}`}
-                            >
-                                {isCreatingNb ? <FaSpinner className="animate-spin text-xs" /> : <FaPlus className="text-xs" />}
-                            </button>
+                            )}
                         </div>
-                    </form>
 
-                    <div className="overflow-y-auto overscroll-y-contain touch-pan-y flex-1 min-h-0 p-2 md:p-2.5 space-y-1 notebook-scrollbar">
+                        {(isAdmin || companyList.length > 0) && (
+                            <div className={`grid grid-cols-3 gap-1 p-0.5 rounded-xl text-[11px] font-bold ${
+                                isDark ? 'bg-gray-800/70' : 'bg-gray-100'
+                            }`}>
+                                {[
+                                    { key: 'ALL', label: 'همه' },
+                                    { key: 'COMPANY', label: 'شرکتی' },
+                                    { key: 'PERSONAL', label: 'شخصی' }
+                                ].map((tab) => (
+                                    <button
+                                        key={tab.key}
+                                        type="button"
+                                        onClick={() => setTreeFilter(tab.key)}
+                                        className={`py-1 rounded-lg transition-all ${
+                                            treeFilter === tab.key
+                                                ? isDark
+                                                    ? 'bg-gray-700 text-white shadow-sm'
+                                                    : 'bg-white text-gray-900 shadow-sm'
+                                                : isDark
+                                                    ? 'text-gray-400 hover:text-gray-200'
+                                                    : 'text-gray-500 hover:text-gray-800'
+                                        }`}
+                                    >
+                                        {tab.label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="overflow-y-auto overscroll-y-contain touch-pan-y flex-1 min-h-0 p-2 space-y-3 notebook-scrollbar">
                         {loading && notebooks.length === 0 ? (
-                            <p className={`text-center mt-6 font-bold text-xs ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>در حال بارگذاری...</p>
-                        ) : notebookTree.length === 0 ? (
-                            <div className={`text-center mt-12 font-bold flex flex-col items-center gap-2 ${isDark ? 'text-gray-600' : 'text-gray-400'}`}>
-                                <FaFolderOpen className="text-3xl opacity-40" />
-                                <p className="text-xs">دفترچه‌ای وجود ندارد.</p>
+                            <div className="flex flex-col items-center justify-center gap-2 mt-10">
+                                <FaSpinner className="animate-spin text-blue-500 text-lg" />
+                                <p className={`font-bold text-xs ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>در حال بارگذاری...</p>
+                            </div>
+                        ) : notebooks.length === 0 ? (
+                            <div className={`text-center mt-10 px-4 font-bold flex flex-col items-center gap-3 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                                <FaFolderOpen className="text-4xl opacity-40" />
+                                <p className="text-xs">هنوز دفترچه‌ای ساخته نشده است.</p>
+                                <button
+                                    type="button"
+                                    onClick={() => openCreateModal(null, 'PERSONAL')}
+                                    className="px-3.5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
+                                >
+                                    <FaPlus className="text-[10px]" />
+                                    <span>ساخت اولین دفترچه</span>
+                                </button>
                             </div>
                         ) : (
-                            notebookTree.map((node) => (
-                                <NotebookTreeNode
-                                    key={node.id}
-                                    node={node}
-                                    depth={0}
-                                    activeNotebookId={activeNotebookId}
-                                    expandedIds={expandedIds}
-                                    isDark={isDark}
-                                    onSelect={handleSelectNotebook}
-                                    onToggleExpand={handleToggleExpand}
-                                    onAddSubNotebook={handlePrepareSubNotebook}
-                                />
-                            ))
+                            <>
+                                {showCompanySection && (
+                                    <TreeSection
+                                        sectionKey="COMPANY"
+                                        title="بایگانی شرکتی"
+                                        icon={FaBuilding}
+                                        badgeColorClass={isDark ? 'bg-amber-500/15 text-amber-400' : 'bg-amber-100 text-amber-700'}
+                                        headerAccentClass={isDark ? 'text-amber-400 hover:text-amber-300' : 'text-amber-700 hover:text-amber-800'}
+                                        nodes={filteredCompany.nodes}
+                                        totalCount={companyList.length}
+                                        isSectionOpen={openSections.COMPANY || Boolean(treeSearch.trim())}
+                                        onToggleSection={handleToggleSection}
+                                        canCreate={isAdmin}
+                                        isAddingRootHere={inlineCreateRootSection === 'COMPANY'}
+                                        onStartAddRoot={handleStartAddRoot}
+                                        onCancelAddRoot={handleCancelInlineCreate}
+                                        onSubmitAddRoot={handleSubmitAddRoot}
+                                        isCreatingInline={isCreatingInline}
+                                        isDraggingNested={Boolean(draggedNb && draggedNb.parent !== null && draggedNb.notebook_type === 'COMPANY')}
+                                        isRootDropActive={rootDropSection === 'COMPANY'}
+                                        isRootDropInvalid={Boolean(draggedNb && draggedNb.notebook_type !== 'COMPANY')}
+                                        onRootDragOver={(e) => handleRootDragOver(e, 'COMPANY')}
+                                        onRootDragLeave={() => setRootDropSection(null)}
+                                        onRootDrop={(e) => handleRootDrop(e, 'COMPANY')}
+                                        isDark={isDark}
+                                        nodeProps={sharedNodeProps}
+                                    />
+                                )}
+
+                                {showPersonalSection && (
+                                    <TreeSection
+                                        sectionKey="PERSONAL"
+                                        title="دفترچه‌های شخصی"
+                                        icon={FaUser}
+                                        badgeColorClass={isDark ? 'bg-blue-500/15 text-blue-400' : 'bg-blue-100 text-blue-700'}
+                                        headerAccentClass={isDark ? 'text-blue-400 hover:text-blue-300' : 'text-blue-700 hover:text-blue-800'}
+                                        nodes={filteredPersonal.nodes}
+                                        totalCount={personalList.length}
+                                        isSectionOpen={openSections.PERSONAL || Boolean(treeSearch.trim())}
+                                        onToggleSection={handleToggleSection}
+                                        canCreate
+                                        isAddingRootHere={inlineCreateRootSection === 'PERSONAL'}
+                                        onStartAddRoot={handleStartAddRoot}
+                                        onCancelAddRoot={handleCancelInlineCreate}
+                                        onSubmitAddRoot={handleSubmitAddRoot}
+                                        isCreatingInline={isCreatingInline}
+                                        isDraggingNested={Boolean(draggedNb && draggedNb.parent !== null && draggedNb.notebook_type === 'PERSONAL')}
+                                        isRootDropActive={rootDropSection === 'PERSONAL'}
+                                        isRootDropInvalid={Boolean(draggedNb && draggedNb.notebook_type !== 'PERSONAL')}
+                                        onRootDragOver={(e) => handleRootDragOver(e, 'PERSONAL')}
+                                        onRootDragLeave={() => setRootDropSection(null)}
+                                        onRootDrop={(e) => handleRootDrop(e, 'PERSONAL')}
+                                        isDark={isDark}
+                                        nodeProps={sharedNodeProps}
+                                    />
+                                )}
+
+                                {treeSearch.trim() && filteredCompany.nodes.length === 0 && filteredPersonal.nodes.length === 0 && (
+                                    <p className={`text-center py-8 text-xs font-bold ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                                        نتیجه‌ای برای «{treeSearch}» یافت نشد.
+                                    </p>
+                                )}
+                            </>
                         )}
                     </div>
                 </div>
@@ -2405,309 +3563,205 @@ const NotebookScreen = () => {
                     {activeNotebook ? (
                         <>
                             {!isReadingMode && (
-                                <div className={`px-2 py-1 md:px-6 md:py-2.5 border-b flex flex-col gap-1.5 z-10 shrink-0 transition-colors ${
+                                <div className={`px-2 py-1.5 md:px-6 md:py-2.5 border-b flex flex-col gap-1.5 z-10 shrink-0 transition-colors ${
                                     isDark ? 'bg-gray-900/95 backdrop-blur border-gray-800' : 'bg-white/95 backdrop-blur border-gray-200'
                                 }`}>
-                                    {isEditingNotebook ? (
-                                        <div className="flex flex-col gap-2 w-full py-0.5">
-                                            <div className="flex flex-wrap items-center gap-1.5 w-full">
-                                                <input
-                                                    type="text"
-                                                    value={editNbTitle}
-                                                    onChange={e => setEditNbTitle(e.target.value)}
-                                                    placeholder="نام دفترچه..."
-                                                    className={`px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg md:rounded-xl text-xs font-bold border focus:outline-none focus:ring-2 focus:ring-blue-500 flex-1 min-w-[140px] ${
-                                                        isDark ? 'bg-gray-800 text-white border-gray-700' : 'bg-white text-gray-900 border-gray-300'
-                                                    }`}
-                                                />
-
-                                                <select
-                                                    value={editNbParent}
-                                                    onChange={(e) => setEditNbParent(e.target.value)}
-                                                    className={`px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg md:rounded-xl text-xs font-bold border focus:outline-none focus:ring-2 focus:ring-blue-500 min-w-[150px] max-w-full ${
-                                                        isDark ? 'bg-gray-800 text-white border-gray-700' : 'bg-white text-gray-900 border-gray-300'
-                                                    }`}
-                                                    title="انتخاب دفترچه والد"
-                                                >
-                                                    <option value="" className={isDark ? 'bg-gray-800 text-gray-100' : 'bg-white text-gray-900'}>
-                                                        بدون والد (سطح اصلی)
-                                                    </option>
-                                                    {editParentOptions.map(({ notebook, depth }) => (
-                                                        <option
-                                                            key={notebook.id}
-                                                            value={notebook.id}
-                                                            className={isDark ? 'bg-gray-800 text-gray-100' : 'bg-white text-gray-900'}
+                                    {breadcrumbs.length > 1 && !isSearchOpen && (
+                                        <div className="flex items-center gap-1 overflow-x-auto notebook-scrollbar text-[10px] sm:text-[11px] font-bold pb-0.5">
+                                            {breadcrumbs.slice(0, -1).map((ancestor, idx) => {
+                                                const ancestorColor = resolveNotebookColor(ancestor.color, ancestor.notebook_type);
+                                                return (
+                                                    <React.Fragment key={ancestor.id}>
+                                                        {idx > 0 && (
+                                                            <FaChevronLeft className={`text-[8px] shrink-0 ${isDark ? 'text-gray-600' : 'text-gray-400'}`} />
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleSelectNotebook(ancestor)}
+                                                            className={`shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors ${
+                                                                isDark ? 'text-gray-400 hover:text-white hover:bg-gray-800' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-100'
+                                                            }`}
                                                         >
-                                                            {`${'— '.repeat(Math.min(depth, 5))}${notebook.title}`}
-                                                        </option>
-                                                    ))}
-                                                </select>
+                                                            <FaFolder className="text-[9px]" style={{ color: ancestorColor }} />
+                                                            <span>{ancestor.title}</span>
+                                                        </button>
+                                                    </React.Fragment>
+                                                );
+                                            })}
+                                            <FaChevronLeft className={`text-[8px] shrink-0 ${isDark ? 'text-gray-600' : 'text-gray-400'}`} />
+                                        </div>
+                                    )}
 
-                                                {isAdmin && (
-                                                    <div className={`flex items-center gap-2 px-2 py-1 md:px-2.5 md:py-1.5 rounded-lg md:rounded-xl border shrink-0 ${
-                                                        isDark ? 'bg-gray-800/60 border-gray-700' : 'bg-gray-100 border-gray-200'
-                                                    }`}>
-                                                        <label className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold cursor-pointer">
-                                                            <input type="radio" value="PERSONAL" checked={editNbType === 'PERSONAL'} onChange={(e) => setEditNbType(e.target.value)} className="accent-blue-500" />
-                                                            <span className={isDark ? 'text-gray-300' : 'text-gray-700'}>شخصی</span>
-                                                        </label>
-                                                        <label className="flex items-center gap-1 text-[10px] sm:text-[11px] font-bold cursor-pointer">
-                                                            <input type="radio" value="COMPANY" checked={editNbType === 'COMPANY'} onChange={(e) => setEditNbType(e.target.value)} className="accent-yellow-500" />
-                                                            <span className={isDark ? 'text-gray-300' : 'text-gray-700'}>شرکتی</span>
-                                                        </label>
-                                                    </div>
+                                    <div className="flex flex-wrap items-center justify-between gap-1.5 md:gap-2 min-h-[34px] md:min-h-[38px]">
+                                        <div className={`flex items-center gap-1.5 md:gap-2.5 min-w-0 flex-1 ${isSearchOpen ? 'hidden sm:flex' : 'flex'}`}>
+                                            <button
+                                                onClick={handleBackToList}
+                                                className={`md:hidden flex items-center justify-center p-1.5 rounded-lg border shrink-0 active:scale-95 transition-transform ${
+                                                    isDark ? 'bg-gray-800 text-white border-gray-700' : 'bg-gray-50 text-gray-800 border-gray-200'
+                                                }`}
+                                                title="بازگشت به درخت دفترچه‌ها"
+                                            >
+                                                <FaChevronRight className="text-[11px]" />
+                                            </button>
+
+                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                <h2 className={`font-black text-xs sm:text-base md:text-xl truncate flex items-center gap-1.5 ${isDark ? 'text-white' : 'text-gray-800'}`} title={activeNotebook.title}>
+                                                    {directChildren.length > 0 ? (
+                                                        <FaFolderOpen className="shrink-0 text-[13px] sm:text-base md:text-lg" style={{ color: activeAccentColor }} />
+                                                    ) : (
+                                                        <FaRegFileAlt className="shrink-0 text-[12px] sm:text-sm md:text-base" style={{ color: activeAccentColor }} />
+                                                    )}
+                                                    <span className="truncate">{activeNotebook.title}</span>
+                                                </h2>
+                                                {activeNotebook.notebook_type === 'COMPANY' ? (
+                                                    <span className="bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[8px] sm:text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0">
+                                                        شرکتی
+                                                    </span>
+                                                ) : (
+                                                    <span className="bg-blue-500/10 text-blue-500 border border-blue-500/20 text-[8px] sm:text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0">
+                                                        شخصی
+                                                    </span>
                                                 )}
-
-                                                <div className="flex items-center gap-1.5 shrink-0 mr-auto">
-                                                    <button
-                                                        onClick={handleSaveNotebookUpdate}
-                                                        disabled={isUpdatingNb}
-                                                        className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 md:px-3.5 md:py-1.5 rounded-lg md:rounded-xl text-[11px] md:text-xs font-bold shadow-sm transition-colors flex items-center justify-center min-w-[54px]"
-                                                    >
-                                                        {isUpdatingNb ? <FaSpinner className="animate-spin" /> : 'ذخیره'}
-                                                    </button>
-                                                    <button
-                                                        onClick={() => setIsEditingNotebook(false)}
-                                                        className={`px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg md:rounded-xl text-[11px] md:text-xs font-bold border transition-colors ${
-                                                            isDark ? 'bg-gray-800 text-gray-300 border-gray-700' : 'bg-gray-100 text-gray-700 border-gray-200'
-                                                        }`}
-                                                    >
-                                                        لغو
-                                                    </button>
-                                                </div>
                                             </div>
                                         </div>
-                                    ) : (
-                                        <>
-                                            {breadcrumbs.length > 1 && !isSearchOpen && (
-                                                <div className="flex items-center gap-1 overflow-x-auto notebook-scrollbar text-[10px] sm:text-[11px] font-bold pb-0.5">
-                                                    {breadcrumbs.slice(0, -1).map((ancestor, idx) => (
-                                                        <React.Fragment key={ancestor.id}>
-                                                            {idx > 0 && (
-                                                                <FaChevronLeft className={`text-[8px] shrink-0 ${isDark ? 'text-gray-600' : 'text-gray-400'}`} />
-                                                            )}
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleSelectNotebook(ancestor)}
-                                                                className={`shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded-md transition-colors ${
-                                                                    isDark ? 'text-gray-400 hover:text-blue-400 hover:bg-gray-800' : 'text-gray-500 hover:text-blue-600 hover:bg-gray-100'
-                                                                }`}
-                                                            >
-                                                                <FaFolder className="text-[9px]" />
-                                                                <span>{ancestor.title}</span>
-                                                            </button>
-                                                        </React.Fragment>
-                                                    ))}
-                                                    <FaChevronLeft className={`text-[8px] shrink-0 ${isDark ? 'text-gray-600' : 'text-gray-400'}`} />
-                                                </div>
-                                            )}
 
-                                            <div className="flex flex-wrap items-center justify-between gap-1.5 md:gap-2 min-h-[34px] md:min-h-[38px]">
-                                                <div className={`flex items-center gap-1.5 md:gap-2.5 min-w-0 flex-1 ${isSearchOpen ? 'hidden sm:flex' : 'flex'}`}>
-                                                    <button
-                                                        onClick={handleBackToList}
-                                                        className={`md:hidden flex items-center justify-center p-1.5 rounded-lg border shrink-0 active:scale-95 transition-transform ${
-                                                            isDark ? 'bg-gray-800 text-white border-gray-700' : 'bg-gray-50 text-gray-800 border-gray-200'
-                                                        }`}
-                                                        title="بازگشت به لیست دفترچه‌ها"
-                                                    >
-                                                        <FaChevronRight className="text-[11px]" />
-                                                    </button>
-
-                                                    <div className="flex items-center gap-1.5 min-w-0">
-                                                        <h2 className={`font-black text-xs sm:text-base md:text-xl truncate flex items-center gap-1 ${isDark ? 'text-white' : 'text-gray-800'}`} title={activeNotebook.title}>
-                                                            {directChildren.length > 0 ? (
-                                                                <FaFolderOpen className="text-blue-500 opacity-90 shrink-0 text-[11px] sm:text-sm md:text-base" />
-                                                            ) : (
-                                                                <FaHashtag className="text-blue-500 opacity-80 shrink-0 text-[10px] sm:text-sm md:text-base" />
-                                                            )}
-                                                            <span className="truncate">{activeNotebook.title}</span>
-                                                        </h2>
-                                                        {activeNotebook.notebook_type === 'COMPANY' ? (
-                                                            <span className="bg-yellow-500/15 text-yellow-600 border border-yellow-500/30 text-[8px] sm:text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0">
-                                                                شرکتی
-                                                            </span>
-                                                        ) : (
-                                                            <span className="bg-blue-500/10 text-blue-500 border border-blue-500/20 text-[8px] sm:text-[10px] px-1.5 py-0.5 rounded-md font-bold shrink-0">
-                                                                شخصی
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                </div>
-
-                                                <div className={`flex items-center gap-0.5 sm:gap-1.5 ${isSearchOpen ? 'w-full sm:w-auto' : 'shrink-0'}`}>
-                                                    {isSearchOpen ? (
-                                                        <div className={`flex items-center px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg md:rounded-xl border transition-all w-full sm:w-auto ${
-                                                            isDark ? 'bg-gray-800 border-gray-700' : 'bg-gray-100 border-gray-300'
-                                                        }`}>
-                                                            <FaSearch className="text-gray-400 text-[11px] ml-1.5 shrink-0" />
-                                                            <input
-                                                                type="text"
-                                                                placeholder="جستجو در یادداشت‌ها..."
-                                                                value={searchQuery}
-                                                                onChange={(e) => setSearchQuery(e.target.value)}
-                                                                autoFocus
-                                                                className={`bg-transparent border-none focus:outline-none text-xs flex-1 sm:w-44 min-w-0 ${
-                                                                    isDark ? 'text-white placeholder-gray-500' : 'text-gray-900 placeholder-gray-400'
-                                                                }`}
-                                                            />
-                                                            <button
-                                                                onClick={() => { setIsSearchOpen(false); setSearchQuery(''); }}
-                                                                className="text-gray-400 hover:text-red-500 mr-1 p-0.5 shrink-0"
-                                                            >
-                                                                <FaTimes className="text-[11px]" />
-                                                            </button>
-                                                        </div>
-                                                    ) : (
-                                                        <>
-                                                            <button
-                                                                onClick={handleToggleReadingMode}
-                                                                className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-colors ${
-                                                                    isDark ? 'text-gray-400 hover:text-emerald-400 hover:bg-gray-800' : 'text-gray-500 hover:text-emerald-600 hover:bg-gray-100'
-                                                                }`}
-                                                                title="حالت مطالعه تمام‌صفحه"
-                                                            >
-                                                                <FaExpand className="text-xs md:text-sm" />
-                                                            </button>
-                                                            <button
-                                                                onClick={() => setIsSearchOpen(true)}
-                                                                className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-colors ${
-                                                                    isDark ? 'text-gray-400 hover:text-blue-400 hover:bg-gray-800' : 'text-gray-500 hover:text-blue-600 hover:bg-gray-100'
-                                                                }`}
-                                                                title="جستجو"
-                                                            >
-                                                                <FaSearch className="text-xs md:text-sm" />
-                                                            </button>
-                                                        </>
-                                                    )}
-
-                                                    {canManageNotebook && !isSearchOpen && (
-                                                        <>
-                                                            <button
-                                                                onClick={() => {
-                                                                    setIsAddingSubNotebook((prev) => !prev);
-                                                                    setInlineSubTitle('');
-                                                                }}
-                                                                className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-colors ${
-                                                                    isAddingSubNotebook
-                                                                        ? 'text-blue-500 bg-blue-500/10'
-                                                                        : isDark
-                                                                            ? 'text-gray-400 hover:text-blue-400 hover:bg-gray-800'
-                                                                            : 'text-gray-500 hover:text-blue-600 hover:bg-gray-100'
-                                                                }`}
-                                                                title="ساخت زیرشاخه داخل این دفترچه"
-                                                            >
-                                                                <FaFolderPlus className="text-xs md:text-sm" />
-                                                            </button>
-                                                            <button
-                                                                onClick={handleStartEditNotebook}
-                                                                className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-colors ${
-                                                                    isDark ? 'text-gray-400 hover:text-blue-400 hover:bg-gray-800' : 'text-gray-500 hover:text-blue-600 hover:bg-gray-100'
-                                                                }`}
-                                                                title="ویرایش و تغییر والد دفترچه"
-                                                            >
-                                                                <FaCog className="text-xs md:text-sm" />
-                                                            </button>
-                                                            <button
-                                                                onClick={handleDeleteNotebook}
-                                                                className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-colors ${
-                                                                    isDark ? 'text-gray-400 hover:text-red-400 hover:bg-gray-800' : 'text-gray-500 hover:text-red-600 hover:bg-gray-100'
-                                                                }`}
-                                                                title="حذف دفترچه"
-                                                            >
-                                                                <FaTrash className="text-xs md:text-sm" />
-                                                            </button>
-                                                        </>
-                                                    )}
-                                                </div>
-                                            </div>
-
-                                            {isAddingSubNotebook && (
-                                                <form onSubmit={handleCreateInlineSubNotebook} className="flex items-center gap-1.5 pt-1">
+                                        <div className={`flex items-center gap-0.5 sm:gap-1.5 ${isSearchOpen ? 'w-full sm:w-auto' : 'shrink-0'}`}>
+                                            {isSearchOpen ? (
+                                                <div className={`flex items-center px-2.5 py-1 md:px-3 md:py-1.5 rounded-lg md:rounded-xl border transition-all w-full sm:w-auto ${
+                                                    isDark ? 'bg-gray-800 border-gray-700' : 'bg-gray-100 border-gray-300'
+                                                }`}>
+                                                    <FaSearch className="text-gray-400 text-[11px] ml-1.5 shrink-0" />
                                                     <input
                                                         type="text"
-                                                        value={inlineSubTitle}
-                                                        onChange={(e) => setInlineSubTitle(e.target.value)}
+                                                        placeholder="جستجو در یادداشت‌ها..."
+                                                        value={searchQuery}
+                                                        onChange={(e) => setSearchQuery(e.target.value)}
                                                         autoFocus
-                                                        placeholder={`نام زیرشاخه جدید در «${activeNotebook.title}»...`}
-                                                        className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-xs font-bold border focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                                                            isDark ? 'bg-gray-800 text-white border-gray-700 placeholder-gray-500' : 'bg-gray-50 text-gray-900 border-gray-300 placeholder-gray-400'
+                                                        className={`bg-transparent border-none focus:outline-none text-xs flex-1 sm:w-44 min-w-0 ${
+                                                            isDark ? 'text-white placeholder-gray-500' : 'text-gray-900 placeholder-gray-400'
                                                         }`}
                                                     />
                                                     <button
-                                                        type="submit"
-                                                        disabled={isCreatingInlineSub || !inlineSubTitle.trim()}
-                                                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg text-[11px] font-bold flex items-center justify-center shrink-0"
+                                                        onClick={() => { setIsSearchOpen(false); setSearchQuery(''); }}
+                                                        className="text-gray-400 hover:text-red-500 mr-1 p-0.5 shrink-0"
                                                     >
-                                                        {isCreatingInlineSub ? <FaSpinner className="animate-spin text-xs" /> : 'ایجاد'}
+                                                        <FaTimes className="text-[11px]" />
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <>
+                                                    <button
+                                                        onClick={handleToggleReadingMode}
+                                                        className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-colors ${
+                                                            isDark ? 'text-gray-400 hover:text-emerald-400 hover:bg-gray-800' : 'text-gray-500 hover:text-emerald-600 hover:bg-gray-100'
+                                                        }`}
+                                                        title="حالت مطالعه تمام‌صفحه"
+                                                    >
+                                                        <FaExpand className="text-xs md:text-sm" />
                                                     </button>
                                                     <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setIsAddingSubNotebook(false);
-                                                            setInlineSubTitle('');
-                                                        }}
-                                                        className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border shrink-0 ${
-                                                            isDark ? 'bg-gray-800 text-gray-300 border-gray-700' : 'bg-gray-100 text-gray-700 border-gray-200'
+                                                        onClick={() => setIsSearchOpen(true)}
+                                                        className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-colors ${
+                                                            isDark ? 'text-gray-400 hover:text-blue-400 hover:bg-gray-800' : 'text-gray-500 hover:text-blue-600 hover:bg-gray-100'
                                                         }`}
+                                                        title="جستجو در یادداشت‌ها"
                                                     >
-                                                        لغو
+                                                        <FaSearch className="text-xs md:text-sm" />
                                                     </button>
-                                                </form>
+                                                </>
                                             )}
 
-                                            {directChildren.length > 0 && !isSearchOpen && (
-                                                <div className={`flex items-center gap-1.5 overflow-x-auto notebook-scrollbar pt-1 border-t ${
-                                                    isDark ? 'border-gray-800/80' : 'border-gray-100'
-                                                }`}>
-                                                    <span className={`text-[10px] font-bold shrink-0 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
-                                                        زیرشاخه‌ها:
-                                                    </span>
-                                                    {directChildren.map((child) => (
+                                            {canManageNotebook && !isSearchOpen && (
+                                                <>
+                                                    <button
+                                                        onClick={() => openCreateModal(activeNotebook.id, activeNotebook.notebook_type || 'PERSONAL')}
+                                                        className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-colors ${
+                                                            isDark ? 'text-gray-400 hover:text-emerald-400 hover:bg-gray-800' : 'text-gray-500 hover:text-emerald-600 hover:bg-gray-100'
+                                                        }`}
+                                                        title="افزودن زیرشاخه داخل این دفترچه"
+                                                    >
+                                                        <FaFolderPlus className="text-xs md:text-sm" />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => openEditModal(activeNotebook)}
+                                                        className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-colors ${
+                                                            isDark ? 'text-gray-400 hover:text-blue-400 hover:bg-gray-800' : 'text-gray-500 hover:text-blue-600 hover:bg-gray-100'
+                                                        }`}
+                                                        title="ویرایش، رنگ و تغییر والد دفترچه"
+                                                    >
+                                                        <FaCog className="text-xs md:text-sm" />
+                                                    </button>
+                                                    <button
+                                                        onClick={handleDeleteNotebook}
+                                                        className={`p-1.5 md:p-2 rounded-lg md:rounded-xl transition-colors ${
+                                                            isDark ? 'text-gray-400 hover:text-red-400 hover:bg-gray-800' : 'text-gray-500 hover:text-red-600 hover:bg-gray-100'
+                                                        }`}
+                                                        title="حذف دفترچه"
+                                                    >
+                                                        <FaTrash className="text-xs md:text-sm" />
+                                                    </button>
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {directChildren.length > 0 && !showSubHubGrid && !isSearchOpen && (
+                                        <div className={`pt-1.5 border-t ${isDark ? 'border-gray-800/80' : 'border-gray-100'}`}>
+                                            <div className={`flex items-center gap-1.5 ${showSubStripExpanded ? 'flex-wrap' : 'overflow-x-auto notebook-scrollbar'}`}>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowSubStripExpanded((prev) => !prev)}
+                                                    className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-1 rounded-md shrink-0 transition-colors ${
+                                                        isDark ? 'text-gray-400 hover:bg-gray-800 hover:text-white' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'
+                                                    }`}
+                                                    title={showSubStripExpanded ? 'حالت نواری' : 'نمایش همه زیرشاخه‌ها'}
+                                                >
+                                                    <FaLayerGroup className="text-[9px]" />
+                                                    <span>زیرشاخه‌ها ({directChildren.length})</span>
+                                                </button>
+                                                {directChildren.map((child) => {
+                                                    const childColor = resolveNotebookColor(child.color, child.notebook_type);
+                                                    return (
                                                         <button
                                                             key={child.id}
                                                             type="button"
                                                             onClick={() => handleSelectNotebook(child)}
-                                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold shrink-0 transition-colors active:scale-95 ${
+                                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold shrink-0 transition-all active:scale-95 ${
                                                                 isDark
-                                                                    ? 'bg-gray-800/80 border-gray-700 text-gray-200 hover:border-blue-500/50 hover:text-blue-400'
+                                                                    ? 'bg-gray-800/80 border-gray-700 text-gray-200 hover:border-blue-500/50 hover:text-white'
                                                                     : 'bg-gray-50 border-gray-200 text-gray-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700'
                                                             }`}
                                                         >
                                                             {child.children?.length > 0 ? (
-                                                                <FaFolder className="text-[10px] text-blue-500 shrink-0" />
+                                                                <FaFolder className="text-[10px] shrink-0" style={{ color: childColor }} />
                                                             ) : (
-                                                                <FaHashtag className="text-[9px] text-blue-400 shrink-0" />
+                                                                <FaRegFileAlt className="text-[9px] shrink-0" style={{ color: childColor }} />
                                                             )}
-                                                            <span className="max-w-[160px] truncate">{child.title}</span>
+                                                            <span className="max-w-[150px] truncate">{child.title}</span>
                                                             {child.children?.length > 0 && (
                                                                 <span className={`text-[9px] px-1 rounded ${isDark ? 'bg-gray-700 text-gray-400' : 'bg-gray-200 text-gray-600'}`}>
-                                                                    {child.children.length}
+                                                                    {child.totalDescendants}
                                                                 </span>
                                                             )}
                                                         </button>
-                                                    ))}
-                                                    {canManageNotebook && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setIsAddingSubNotebook(true);
-                                                                setInlineSubTitle('');
-                                                            }}
-                                                            className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-dashed text-[10px] font-bold shrink-0 transition-colors ${
-                                                                isDark
-                                                                    ? 'border-gray-700 text-gray-400 hover:border-blue-500/60 hover:text-blue-400'
-                                                                    : 'border-gray-300 text-gray-500 hover:border-blue-400 hover:text-blue-600'
-                                                            }`}
-                                                            title="زیرشاخه جدید"
-                                                        >
-                                                            <FaPlus className="text-[9px]" />
-                                                            <span>جدید</span>
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </>
+                                                    );
+                                                })}
+                                                {canManageNotebook && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openCreateModal(activeNotebook.id, activeNotebook.notebook_type || 'PERSONAL')}
+                                                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-dashed text-[10px] font-bold shrink-0 transition-colors ${
+                                                            isDark
+                                                                ? 'border-gray-700 text-gray-400 hover:border-blue-500/60 hover:text-blue-400'
+                                                                : 'border-gray-300 text-gray-500 hover:border-blue-400 hover:text-blue-600'
+                                                        }`}
+                                                        title="افزودن زیرشاخه"
+                                                    >
+                                                        <FaPlus className="text-[9px]" />
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
                                     )}
                                 </div>
                             )}
@@ -2720,7 +3774,91 @@ const NotebookScreen = () => {
                                         isReadingMode ? 'py-1 pb-12' : 'py-1'
                                     }`}
                                 >
-                                    {filteredEntries.length > 0 ? (
+                                    {entriesLoading && filteredEntries.length === 0 ? (
+                                        <div className="flex-1 flex flex-col items-center justify-center gap-2 text-gray-400">
+                                            <FaSpinner className="animate-spin text-blue-500 text-lg" />
+                                            <span className="text-xs font-bold">در حال بارگذاری یادداشت‌ها...</span>
+                                        </div>
+                                    ) : showSubHubGrid ? (
+                                        <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 py-6 sm:py-10 flex flex-col gap-5">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-2">
+                                                    <FaLayerGroup className="text-sm" style={{ color: activeAccentColor }} />
+                                                    <h3 className={`font-black text-sm sm:text-base ${isDark ? 'text-gray-100' : 'text-gray-800'}`}>
+                                                        زیرشاخه‌های «{activeNotebook.title}»
+                                                    </h3>
+                                                </div>
+                                                <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isDark ? 'bg-gray-800 text-gray-400' : 'bg-gray-200 text-gray-600'}`}>
+                                                    {directChildren.length} بخش
+                                                </span>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                                {directChildren.map((child) => {
+                                                    const childColor = resolveNotebookColor(child.color, child.notebook_type);
+                                                    return (
+                                                        <button
+                                                            key={child.id}
+                                                            type="button"
+                                                            onClick={() => handleSelectNotebook(child)}
+                                                            className={`group relative text-right p-4 rounded-2xl border transition-all overflow-hidden flex items-center justify-between gap-3 active:scale-[0.98] ${
+                                                                isDark
+                                                                    ? 'bg-gray-900/90 border-gray-800 hover:border-gray-600 hover:bg-gray-800/80 shadow-black/20 shadow-sm'
+                                                                    : 'bg-white border-gray-200 hover:border-blue-300 hover:shadow-md shadow-sm'
+                                                            }`}
+                                                        >
+                                                            <span
+                                                                className="absolute right-0 top-3 bottom-3 w-1 rounded-l-full"
+                                                                style={{ backgroundColor: childColor }}
+                                                            />
+                                                            <div className="flex items-center gap-3 min-w-0 pr-2">
+                                                                <div
+                                                                    className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                                                                    style={{ backgroundColor: `${childColor}1f`, color: childColor }}
+                                                                >
+                                                                    {child.children?.length > 0 ? (
+                                                                        <FaFolderOpen className="text-sm" />
+                                                                    ) : (
+                                                                        <FaHashtag className="text-sm" />
+                                                                    )}
+                                                                </div>
+                                                                <div className="min-w-0">
+                                                                    <p className={`font-black text-xs sm:text-sm truncate ${isDark ? 'text-gray-100' : 'text-gray-800'}`}>
+                                                                        {child.title}
+                                                                    </p>
+                                                                    <p className={`text-[10px] font-bold mt-0.5 ${isDark ? 'text-gray-500' : 'text-gray-400'}`}>
+                                                                        {child.children?.length > 0
+                                                                            ? `${child.totalDescendants} زیرشاخه`
+                                                                            : 'مشاهده یادداشت‌ها'}
+                                                                    </p>
+                                                                </div>
+                                                            </div>
+                                                            <FaChevronLeft className={`text-[11px] shrink-0 transition-transform group-hover:-translate-x-1 ${isDark ? 'text-gray-600 group-hover:text-gray-300' : 'text-gray-400 group-hover:text-blue-500'}`} />
+                                                        </button>
+                                                    );
+                                                })}
+
+                                                {canManageNotebook && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openCreateModal(activeNotebook.id, activeNotebook.notebook_type || 'PERSONAL')}
+                                                        className={`p-4 rounded-2xl border-2 border-dashed transition-all flex items-center justify-center gap-2 text-xs font-bold min-h-[72px] ${
+                                                            isDark
+                                                                ? 'border-gray-800 text-gray-500 hover:border-blue-500/50 hover:text-blue-400 hover:bg-blue-500/5'
+                                                                : 'border-gray-300 text-gray-500 hover:border-blue-400 hover:text-blue-600 hover:bg-blue-50/50'
+                                                        }`}
+                                                    >
+                                                        <FaPlus className="text-[11px]" />
+                                                        <span>افزودن زیرشاخه جدید</span>
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            <p className={`text-center text-[11px] font-bold ${isDark ? 'text-gray-600' : 'text-gray-400'}`}>
+                                                می‌توانید از کادر پایین همین صفحه نیز مستقیماً یادداشت ثبت کنید.
+                                            </p>
+                                        </div>
+                                    ) : filteredEntries.length > 0 ? (
                                         filteredEntries.map((entry) => (
                                             <NoteBubble
                                                 key={entry.id}
@@ -2738,9 +3876,7 @@ const NotebookScreen = () => {
                                         ))
                                     ) : (
                                         <div className="flex-1 flex items-center justify-center text-gray-400 text-xs px-4 text-center">
-                                            {directChildren.length > 0 && !searchQuery
-                                                ? 'یادداشت مستقیمی در این دفترچه ثبت نشده است. می‌توانید یادداشت بنویسید یا از بالای صفحه وارد زیرشاخه‌ها شوید.'
-                                                : 'یادداشتی وجود ندارد یا نتیجه‌ای یافت نشد.'}
+                                            یادداشتی وجود ندارد یا نتیجه‌ای یافت نشد.
                                         </div>
                                     )}
                                     <div className="h-2 shrink-0" />
@@ -2926,11 +4062,34 @@ const NotebookScreen = () => {
                             <div className={`p-8 rounded-full border-2 border-dashed ${isDark ? 'border-gray-800 bg-gray-900/40' : 'border-gray-200 bg-white'}`}>
                                 <FaBook className={`text-6xl ${isDark ? 'text-gray-700' : 'text-gray-300'}`} />
                             </div>
-                            <p className={`text-sm font-bold ${isDark ? 'text-gray-600' : 'text-gray-400'}`}>برای شروع، یک دفترچه را از منوی کناری انتخاب کنید</p>
+                            <p className={`text-sm font-bold ${isDark ? 'text-gray-600' : 'text-gray-400'}`}>برای شروع، یک دفترچه را از درخت کناری انتخاب کنید</p>
                         </div>
                     )}
                 </div>
             </div>
+
+            <NotebookFormModal
+                mode={modalState.mode}
+                isOpen={modalState.isOpen}
+                onClose={closeModal}
+                onSubmit={handleModalSubmit}
+                notebooks={notebooks}
+                targetNotebook={modalState.targetNotebook}
+                initialParentId={modalState.initialParentId}
+                initialType={modalState.initialType}
+                isAdmin={isAdmin}
+                isDark={isDark}
+                isSubmitting={isModalSubmitting}
+            />
+
+            <ConfirmModal
+                isOpen={confirmState.isOpen}
+                title={confirmState.title}
+                message={confirmState.message}
+                onConfirm={confirmState.onConfirm}
+                onCancel={() => setConfirmState((prev) => ({ ...prev, isOpen: false }))}
+                isDark={isDark}
+            />
         </div>
     );
 };
